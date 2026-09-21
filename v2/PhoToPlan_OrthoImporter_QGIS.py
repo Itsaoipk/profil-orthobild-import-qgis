@@ -448,7 +448,7 @@ if prk_file:
 # ------------------------------------------------
 
 msg = f"""
-PhoToPlan ProfilImporter V2
+PhoToPlan Ortho-Import für QGIS, Version 2.1
 
 Position X = {position_x:.4f}
 Position Y = {position_y:.4f}
@@ -466,6 +466,6 @@ Weisse Bereiche werden transparent dargestellt.
 
 QMessageBox.information(
     None,
-    "PhoToPlan ProfilImporter V2",
+    "PhoToPlan Ortho-Import für QGIS 2.1",
     msg
 )

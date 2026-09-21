@@ -11,8 +11,8 @@ aus der Protokolldatei (`.prk`) als Punktlayer.
 
 | Pfad | Beschreibung |
 |------|--------------|
-| `v1/` | Stabile Referenzversion V1.1 (nur Archiv, nicht weiterentwickelt) |
-| `v2/` | Aktive Entwicklung (V2: Reihenfolge der Dialoge, PRK optional, u. a.) |
+| `v1/` | Alte Version 1.1 als stabile Referenz (nur Archiv, nicht weiterentwickelt) |
+| `v2/` | **PhoToPlan_OrthoImporter_QGIS.py** – aktuelles Skript (Version 2.1) |
 
 ## Voraussetzungen
 
@@ -26,9 +26,10 @@ aus der Protokolldatei (`.prk`) als Punktlayer.
 Das Skript ist für die **QGIS-Python-Konsole** bzw. **Processing-Toolbox → Skripte** gedacht.
 
 1. In QGIS öffnen: **Erweiterungen → Python-Konsole** (oder Processing-Toolbox → Scripts → Add Script from File)
-2. Das Skript aus `v2/PhoToPlan_ProfilImporter_V2.py` ausführen
+2. Das Skript aus `v2/PhoToPlan_OrthoImporter_QGIS.py` ausführen
 3. Dialoge nacheinander abarbeiten:
    - **Orthobild** wählen (`.tif`/`.tiff`/`.png`)
+   - **Koordinatensystem** bestätigen (voreingestellt: EPSG:31467 / GK Zone 3; wird gemerkt)
    - **PPB-Datei** wählen (`.ppb`)
    - **PRK-Datei** wählen – **optional**, Abbrechen überspringt den Passpunkt-Import
 4. Ergebnis:
@@ -63,3 +64,4 @@ Verbesserungen laufen über diesen Arbeitsablauf:
 
 - **v1.1 (STABLE)** – Erstversion mit worldfilebasierter Georeferenzierung und Passpunkt-Import (PRK war Pflicht)
 - **v2** – Verbesserte Nutzerführung: Orthobild zuerst, PPB-Startordner, PRK optional mit Rückfrage
+- **v2.1** – CRS-Auswahl mit Merkfunktion (voreingestellt EPSG:31467 / GK Zone 3), behebt falschen Maßstab durch EPSG:4326-Fallback; robuste Fehlermeldungen bei ungültiger PPB; Umbenennung in „PhoToPlan Ortho-Import für QGIS“
