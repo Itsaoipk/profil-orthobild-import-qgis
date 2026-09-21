@@ -1,4 +1,12 @@
-from qgis.PyQt.QtWidgets import QFileDialog, QMessageBox
+from qgis.PyQt.QtWidgets import (
+    QCheckBox,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QLabel,
+    QMessageBox,
+    QVBoxLayout
+)
 from qgis.core import (
     QgsProject,
     QgsVectorLayer,
@@ -7,9 +15,11 @@ from qgis.core import (
     QgsGeometry,
     QgsPointXY,
     QgsRasterLayer,
-    QgsRasterTransparency
+    QgsRasterTransparency,
+    QgsCoordinateReferenceSystem
 )
-from qgis.PyQt.QtCore import QVariant
+from qgis.gui import QgsProjectionSelectionWidget
+from qgis.PyQt.QtCore import QSettings, QVariant
 
 import math
 import re
@@ -28,6 +38,88 @@ img_file, _ = QFileDialog.getOpenFileName(
 
 if not img_file:
     raise Exception("Kein Orthobild gewählt")
+
+# ------------------------------------------------
+# Koordinatensystem (CRS) wählen
+# ------------------------------------------------
+
+def crs_auswahl():
+
+    dialog = QDialog(None)
+    dialog.setWindowTitle("Koordinatensystem wählen")
+
+    layout = QVBoxLayout(dialog)
+
+    hinweis = QLabel(
+        "In welchem Koordinatensystem liegt das Orthobild?\n"
+        "(z. B. ETRS89 / UTM oder das Projektkoordinatensystem aus PhoToPlan)"
+    )
+    layout.addWidget(hinweis)
+
+    auswahl = QgsProjectionSelectionWidget(dialog)
+    auswahl.setCrs(
+        QgsCoordinateReferenceSystem("EPSG:31467")
+    )
+    layout.addWidget(auswahl)
+
+    merken = QCheckBox("Für künftige Läufe merken", dialog)
+    merken.setChecked(True)
+    layout.addWidget(merken)
+
+    button = QDialogButtonBox(
+        QDialogButtonBox.Ok | QDialogButtonBox.Cancel,
+        parent=dialog
+    )
+    button.accepted.connect(dialog.accept)
+    button.rejected.connect(dialog.reject)
+    layout.addWidget(button)
+
+    dialog.resize(420, 200)
+
+    if dialog.exec_() != QDialog.Accepted:
+        raise Exception("Vorgang abgebrochen")
+
+    return auswahl.crs(), merken.isChecked()
+
+settings = QSettings()
+
+letztes_crs_id = settings.value(
+    "PhoToPlanImporter/crs", "", type=str
+)
+
+ziel_crs = None
+
+if letztes_crs_id:
+
+    gemerkt = QgsCoordinateReferenceSystem.fromOgcWmsCrs(letztes_crs_id)
+
+    antwort = QMessageBox.question(
+        None,
+        "Koordinatensystem",
+        f"Zuletzt verwendetes CRS erneut verwenden?\n\n{letztes_crs_id}",
+        QMessageBox.Yes | QMessageBox.No,
+        QMessageBox.Yes
+    )
+
+    if antwort == QMessageBox.Yes:
+        ziel_crs = gemerkt
+
+if ziel_crs is None or not ziel_crs.isValid():
+
+    if ziel_crs is not None and not ziel_crs.isValid():
+        QMessageBox.warning(
+            None,
+            "Koordinatensystem",
+            "Das gespeicherte CRS war ungültig, bitte neu wählen."
+        )
+
+    ziel_crs, merken = crs_auswahl()
+
+    if merken and ziel_crs.isValid():
+        settings.setValue(
+            "PhoToPlanImporter/crs",
+            ziel_crs.authid()
+        )
 
 # ------------------------------------------------
 # PPB
@@ -231,37 +323,47 @@ raster_layer = QgsRasterLayer(
     os.path.basename(img_file)
 )
 
-if raster_layer.isValid():
-
-    QgsProject.instance().addMapLayer(
-        raster_layer
+if not raster_layer.isValid():
+    raise Exception(
+        "Orthobild konnte nicht geladen werden: "
+        + img_file
     )
 
-    renderer = raster_layer.renderer()
+raster_layer.setCrs(ziel_crs)
 
-    if renderer:
+QgsProject.instance().addMapLayer(
+    raster_layer
+)
 
-        transparency = QgsRasterTransparency()
+renderer = raster_layer.renderer()
 
-        white = (
-            QgsRasterTransparency.
-            TransparentThreeValuePixel()
-        )
+if renderer:
 
-        white.red = 255
-        white.green = 255
-        white.blue = 255
-        white.percentTransparent = 100
+    transparency = QgsRasterTransparency()
 
-        transparency.setTransparentThreeValuePixelList(
-            [white]
-        )
+    white = (
+        QgsRasterTransparency.
+        TransparentThreeValuePixel()
+    )
 
-        renderer.setRasterTransparency(
-            transparency
-        )
+    white.red = 255
+    white.green = 255
+    white.blue = 255
+    white.percentTransparent = 100
 
-        raster_layer.triggerRepaint()
+    transparency.setTransparentThreeValuePixelList(
+        [white]
+    )
+
+    renderer.setRasterTransparency(
+        transparency
+    )
+
+    raster_layer.triggerRepaint()
+
+if QgsProject.instance().crs().isValid() is False or QgsProject.instance().crs().authid() != ziel_crs.authid():
+
+    QgsProject.instance().setCrs(ziel_crs)
 
 # ------------------------------------------------
 # Passpunkte optional laden
@@ -282,7 +384,7 @@ if prk_file:
     prk = prk.replace("<br>", "\n")
 
     layer = QgsVectorLayer(
-        "Point",
+        "Point?crs=" + ziel_crs.authid(),
         "Passpunkte",
         "memory"
     )
