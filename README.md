@@ -1,1 +1,65 @@
 # asbuilt-orthobild-import-qgis
+
+Import von PhoToPlan-Orthobildern (Autodesk As-Built / PhoToPlan) nach QGIS.
+
+Das Skript liest die Georeferenzierung aus der PhoToPlan-Projektdatei (`.ppb`),
+erzeugt ein Worldfile (`.tfw`/`.pgw`) für das Orthobild, lädt das Bild als
+georeferenzierten Rasterlayer in QGIS und importiert optional die Passpunkte
+aus der Protokolldatei (`.prk`) als Punktlayer.
+
+## Inhalt
+
+| Pfad | Beschreibung |
+|------|--------------|
+| `v1/` | Stabile Referenzversion V1.1 (nur Archiv, nicht weiterentwickelt) |
+| `v2/` | Aktive Entwicklung (V2: Reihenfolge der Dialoge, PRK optional, u. a.) |
+
+## Voraussetzungen
+
+- QGIS 3.x (Desktop)
+- PhoToPlan-Projektdatei (`.ppb`) mit `BildZeilen`, `BildSpalten`, `BKS`, `BildPos`, `xAchse`/`yAchse`
+- Orthobild als TIFF/TIF oder PNG
+- Optional: Protokolldatei (`.prk`) mit Passpunkten
+
+## Bedienung (QGIS)
+
+Das Skript ist für die **QGIS-Python-Konsole** bzw. **Processing-Toolbox → Skripte** gedacht.
+
+1. In QGIS öffnen: **Erweiterungen → Python-Konsole** (oder Processing-Toolbox → Scripts → Add Script from File)
+2. Das Skript aus `v2/PhoToPlan_ProfilImporter_V2.py` ausführen
+3. Dialoge nacheinander abarbeiten:
+   - **Orthobild** wählen (`.tif`/`.tiff`/`.png`)
+   - **PPB-Datei** wählen (`.ppb`)
+   - **PRK-Datei** wählen – **optional**, Abbrechen überspringt den Passpunkt-Import
+4. Ergebnis:
+   - Rasterlayer des Orthobilds (weiße Bereiche werden transparent dargestellt)
+   - Worldfile neben dem Bild gespeichert (`.tfw` bei TIFF, `.pgw` bei PNG)
+   - Passpunkte als Punktlayer "Passpunkte" mit Attributen Nr, LM, Hoehe
+
+## Was das Skript macht
+
+- Liest `BildZeilen`/`BildSpalten` (Bildauflösung in Pixel) aus der PPB
+- Berechnet die Bildposition im lokalen Koordinatensystem (BKS) aus `Ursprung` und `xAchse`/`yAchse`
+- Schreibt ein Worldfile mit Pixelgröße (aus Bildbreite/Höhe) und Position
+- Legt den Rasterlayer an und setzt Weiß (RGB 255,255,255) auf 100 % Transparenz
+- Parst die PRK und erzeugt einen Memory-Punktlayer der Passpunkte
+
+## Fehlerbehandlung
+
+- Ohne Orthobild oder PPB bricht das Skript mit einer Meldung ab
+- Bei nicht geparsten PPB-Schlüsseln (z. B. `BildZeilen` fehlt) kann `re.search(...).group(1)` fehlschlagen – bitte prüfen, ob die PPB von PhoToPlan exportiert wurde
+- Wird bei der Passpunkt-Zeile `int`/`float` ungültig, wird die Zeile übersprungen
+
+## Entwicklung
+
+Verbesserungen laufen über diesen Arbeitsablauf:
+
+1. Du beschreibst den Wunsch/den Fehler hier im Chat
+2. Änderungen werden auf einem Branch entwickelt
+3. Nach Prüfung werden sie in den `main`-Branch übernommen
+4. Du ziehst dir das Ergebnis mit `git pull` bzw. GitHub Desktop
+
+## Versionierung
+
+- **v1.1 (STABLE)** – Erstversion mit worldfilebasierter Georeferenzierung und Passpunkt-Import (PRK war Pflicht)
+- **v2** – Verbesserte Nutzerführung: Orthobild zuerst, PPB-Startordner, PRK optional mit Rückfrage
