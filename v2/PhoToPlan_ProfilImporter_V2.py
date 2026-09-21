@@ -311,7 +311,7 @@ if prk_file:
             nr = int(teile[0])
             lm = float(teile[2])
             hoehe = float(teile[3])
-        except:
+        except (ValueError, IndexError):
             continue
 
         feat = QgsFeature(
@@ -346,7 +346,7 @@ if prk_file:
 # ------------------------------------------------
 
 msg = f"""
-PhoToPlan ProfilImporter V1.1
+PhoToPlan ProfilImporter V2
 
 Position X = {position_x:.4f}
 Position Y = {position_y:.4f}
@@ -359,11 +359,11 @@ Pixel Y = {pixel_y:.10f}
 
 Passpunkte = {count}
 
-Weiße Bereiche werden transparent dargestellt.
+Weisse Bereiche werden transparent dargestellt.
 """
 
 QMessageBox.information(
     None,
-    "PhoToPlan ProfilImporter V1.1",
+    "PhoToPlan ProfilImporter V2",
     msg
 )
