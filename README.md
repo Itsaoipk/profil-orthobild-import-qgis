@@ -13,7 +13,7 @@ aus der Protokolldatei (`.prk`) als Punktlayer.
 |------|--------------|
 | `v1/` | Alte Version 1.1 als stabile Referenz (nur Archiv, nicht weiterentwickelt) |
 | `v2/` | **PhoToPlan_OrthoImporter_QGIS.py** – Skript für die Python-Konsole (Version 2.1) |
-| `plugin/` | **QGIS-Plugin „PhoToPlan Ortho-Import“** (Version 2.2) – Installation siehe `plugin/README_PLUGIN.md` |
+| `plugin/` | **QGIS-Plugin „PhoToPlan Profil-Ortho-Import“** (Version 2.3) – Installation siehe `plugin/README_PLUGIN.md` |
 
 ## Voraussetzungen
 
@@ -67,3 +67,4 @@ Verbesserungen laufen über diesen Arbeitsablauf:
 - **v2** – Verbesserte Nutzerführung: Orthobild zuerst, PPB-Startordner, PRK optional mit Rückfrage
 - **v2.1** – CRS-Auswahl mit Merkfunktion (voreingestellt EPSG:31467 / GK Zone 3), behebt falschen Maßstab durch EPSG:4326-Fallback; robuste Fehlermeldungen bei ungültiger PPB; Umbenennung in „PhoToPlan Ortho-Import für QGIS“
 - **v2.2 (Plugin)** – Gleiche Funktion als QGIS-Plugin mit Menüeintrag unter „Erweiterungen“ (ohne Icon), saubere Klassenstruktur, Fehlerdialog statt Absturz; das Konsolen-Skript in `v2/` bleibt parallel nutzbar
+- **v2.3 (Plugin)** – Menüeintrag-Fix (initGui erzeugt jetzt den Eintrag „Profil-Ortho-Import starten“), Umbenennung in „PhoToPlan Profil-Ortho-Import“ zur Abgrenzung vom geplanten Flächen-Orthofoto-Import (Archäologie)
