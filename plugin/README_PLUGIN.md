@@ -1,14 +1,13 @@
-# Plugin-Installation: PhoToPlan Ortho-Import (v2.2)
+# Plugin-Installation: PhoToPlan Profil-Ortho-Import (v2.3)
 
 ## Installieren
 
 1. Repo als ZIP herunterladen (grüner „<> Code"-Button → Download ZIP) und entpacken
-2. Den Ordner `plugin/photoplan_ortho_import` in das QGIS-Plugin-Verzeichnis kopieren:
+2. Den Ordner `plugin/photoplan_profilortho_import` in das QGIS-Plugin-Verzeichnis kopieren:
    - **Windows:** `C:\Users\<NUTZER>\AppData\Roaming\QGIS\QGIS3\profiles\default\python\plugins\`
-   - Schneller Weg: In QGIS-Menü **Erweiterungen → Plugins installieren/verwalten** → Reiter „Installiert aus ZIP" ist hier nicht nötig; alternativ mit dem Plugin **„Plugin Reinstaller"** – am einfachsten ist aber das direkte Kopieren in den Ordner oben.
-3. QGIS neu starten (oder Plugin über den Plugin-Manager aktivieren)
-4. Prüfen: **Erweiterungen → Plugins installieren/verwalten → Installiert** → „PhoToPlan Ortho-Import" muss aktiviert (Haken) sein
-5. Aufrufen: Menü **Erweiterungen → PhoToPlan Ortho-Import → Import starten**
+3. QGIS neu starten
+4. Prüfen: **Erweiterungen → Plugins installieren/verwalten → Installiert** → „PhoToPlan Profil-Ortho-Import" muss aktiviert (Haken) sein
+5. Aufrufen: Menü **Erweiterungen → PhoToPlan Ortho-Import → Profil-Ortho-Import starten**
 
 ## Benutzen
 
@@ -22,9 +21,15 @@ Ergebnis: georeferenzierter Rasterlayer mit weißer Transparenz, Worldfile neben
 ## Aktualisieren
 
 1. Neue ZIP herunterladen
-2. Im Plugin-Verzeichnis den alten Ordner `photoplan_ortho_import` löschen
+2. Im Plugin-Verzeichnis den alten Ordner `photoplan_profilortho_import` löschen
 3. Neuen Ordner hineinkopieren
 4. QGIS neu starten
+
+**Wichtig nach der Umbenennung:** Falls vorher `photoplan_ortho_import` installiert war, diesen alten Ordner im Plugin-Verzeichnis löschen, sonst existieren zwei Plugins mit ähnlichem Namen.
+
+## Abgrenzung
+
+Dieses Plugin importiert **Profil-Orthobilder** (Längsprofile). Für den Import von **Flächen-Orthofotos** (z. B. archäologische Ausgrabungen) ist ein separates Plugin geplant (`photoplan_flaechenortho_import`).
 
 ## Fehlermeldung
 

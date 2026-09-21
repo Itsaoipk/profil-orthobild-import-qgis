@@ -4,6 +4,7 @@ import re
 
 from qgis.PyQt.QtCore import QSettings, QVariant
 from qgis.PyQt.QtWidgets import (
+    QAction,
     QCheckBox,
     QDialog,
     QDialogButtonBox,
@@ -40,12 +41,30 @@ class OrthoImportDialog:
 
     def __init__(self, iface):
         self.iface = iface
+        self.aktion = None
 
     def initGui(self):
-        pass
+
+        self.aktion = QAction(
+            "Profil-Ortho-Import starten",
+            self.iface.mainWindow()
+        )
+
+        self.aktion.triggered.connect(self.run)
+
+        self.iface.addPluginToMenu(
+            "PhoToPlan Ortho-Import",
+            self.aktion
+        )
 
     def unload(self):
-        pass
+
+        if self.aktion:
+            self.iface.removePluginMenu(
+                "PhoToPlan Ortho-Import",
+                self.aktion
+            )
+            self.aktion = None
 
     def run(self):
         try:
@@ -109,7 +128,7 @@ class OrthoImportDialog:
             QgsProject.instance().setCrs(ziel_crs)
 
         msg = f"""
-PhoToPlan Ortho-Import für QGIS, Version 2.2
+PhoToPlan Profil-Ortho-Import für QGIS, Version 2.3
 
 Position X = {position_x:.4f}
 Position Y = {position_y:.4f}
@@ -129,7 +148,7 @@ Weisse Bereiche werden transparent dargestellt.
 
         QMessageBox.information(
             None,
-            "PhoToPlan Ortho-Import für QGIS 2.2",
+            "PhoToPlan Profil-Ortho-Import für QGIS 2.3",
             msg
         )
 
