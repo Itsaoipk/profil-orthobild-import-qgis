@@ -57,6 +57,9 @@ def crs_auswahl():
     layout.addWidget(hinweis)
 
     auswahl = QgsProjectionSelectionWidget(dialog)
+    auswahl.setCrs(
+        QgsCoordinateReferenceSystem("EPSG:31467")
+    )
     layout.addWidget(auswahl)
 
     merken = QCheckBox("Für künftige Läufe merken", dialog)
