@@ -1,7 +1,7 @@
 [general]
 name=PhoToPlan Profil-Ortho-Import
 description=Import von PhoToPlan-Profil-Orthobildern (Autodesk As-Built / PhoToPlan) nach QGIS: Worldfile aus PPB, Rasterlayer mit Transparenz, optionale Passpunkte aus PRK
-version=2.4
+version=2.5
 qgisMinimumVersion=3.10
 author=Itsaoipk
 email=itsaoipk@example.com

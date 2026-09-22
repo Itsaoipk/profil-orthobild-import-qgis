@@ -19,7 +19,7 @@ aus der Protokolldatei (`.prk`) als Punktlayer.
 
 - QGIS 3.x (Desktop)
 - PhoToPlan-Projektdatei (`.ppb`) mit `BildZeilen`, `BildSpalten`, `BKS`, `BildPos`, `xAchse`/`yAchse`
-- Orthobild als TIFF/TIF, PNG oder JPG/JPEG
+- Orthobild als TIFF/TIF, PNG, JPG/JPEG, BMP, GIF oder JPEG2000
 - Optional: Protokolldatei (`.prk`) mit Passpunkten
 
 ## Bedienung (QGIS)
@@ -67,5 +67,6 @@ Verbesserungen laufen über diesen Arbeitsablauf:
 - **v2** – Verbesserte Nutzerführung: Orthobild zuerst, PPB-Startordner, PRK optional mit Rückfrage
 - **v2.1** – CRS-Auswahl mit Merkfunktion (voreingestellt EPSG:31467 / GK Zone 3), behebt falschen Maßstab durch EPSG:4326-Fallback; robuste Fehlermeldungen bei ungültiger PPB; Umbenennung in „PhoToPlan Ortho-Import für QGIS“
 - **v2.2 (Plugin)** – Gleiche Funktion als QGIS-Plugin mit Menüeintrag unter „Erweiterungen“ (ohne Icon), saubere Klassenstruktur, Fehlerdialog statt Absturz; das Konsolen-Skript in `v2/` bleibt parallel nutzbar
+- **v2.5 (Plugin)** – Vollständiger Rasterformat-Support: BMP (.bpw), GIF und JPEG2000 (.gfw) zusätzlich zu TIFF/PNG/JPG – Plugin und Konsolen-Skript
 - **v2.4 (Plugin)** – JPG/JPEG-Support: Dateifilter erweitert, Worldfile .jgw für JPG-Bilder (Plugin und Konsolen-Skript)
 - **v2.3 (Plugin)** – Menüeintrag-Fix (initGui erzeugt jetzt den Eintrag „Profil-Ortho-Import starten“), Umbenennung in „PhoToPlan Profil-Ortho-Import“ zur Abgrenzung vom geplanten Flächen-Orthofoto-Import (Archäologie)
