@@ -82,7 +82,7 @@ class OrthoImportDialog:
             None,
             "Orthobild wählen",
             "",
-            "*.tif *.tiff *.png *.jpg *.jpeg"
+            "*.tif *.tiff *.png *.jpg *.jpeg *.bmp *.gif *.jp2 *.j2k"
         )
 
         if not img_file:
@@ -128,7 +128,7 @@ class OrthoImportDialog:
             QgsProject.instance().setCrs(ziel_crs)
 
         msg = f"""
-PhoToPlan Profil-Ortho-Import für QGIS, Version 2.4
+PhoToPlan Profil-Ortho-Import für QGIS, Version 2.5
 
 Position X = {position_x:.4f}
 Position Y = {position_y:.4f}
@@ -372,6 +372,10 @@ Weisse Bereiche werden transparent dargestellt.
             worldfile = os.path.splitext(img_file)[0] + ".pgw"
         elif ext in (".jpg", ".jpeg"):
             worldfile = os.path.splitext(img_file)[0] + ".jgw"
+        elif ext == ".bmp":
+            worldfile = os.path.splitext(img_file)[0] + ".bpw"
+        elif ext in (".gif", ".jp2", ".j2k"):
+            worldfile = os.path.splitext(img_file)[0] + ".gfw"
         else:
             worldfile = os.path.splitext(img_file)[0] + ".tfw"
 

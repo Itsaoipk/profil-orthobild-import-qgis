@@ -1,4 +1,4 @@
-# Plugin-Installation: PhoToPlan Profil-Ortho-Import (v2.4)
+# Plugin-Installation: PhoToPlan Profil-Ortho-Import (v2.5)
 
 ## Installieren
 
@@ -11,7 +11,7 @@
 
 ## Benutzen
 
-1. Orthobild wählen (`.tif`/`.tiff`/`.png`/`.jpg`/`.jpeg`)
+1. Orthobild wählen (`.tif`/`.tiff`/`.png`/`.jpg`/`.jpeg`/`.bmp`/`.gif`/`.jp2`/`.j2k`)
 2. Koordinatensystem bestätigen (voreingestellt EPSG:31467 / GK Zone 3, mit Merkfunktion)
 3. PPB-Datei wählen
 4. PRK-Datei wählen (optional, Abbrechen überspringt den Passpunkt-Import)
