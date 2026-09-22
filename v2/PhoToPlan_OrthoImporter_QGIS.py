@@ -33,7 +33,7 @@ img_file, _ = QFileDialog.getOpenFileName(
     None,
     "Orthobild wählen",
     "",
-    "*.tif *.tiff *.png"
+    "*.tif *.tiff *.png *.jpg *.jpeg"
 )
 
 if not img_file:
@@ -299,6 +299,11 @@ if ext == ".png":
     worldfile = (
         os.path.splitext(img_file)[0]
         + ".pgw"
+    )
+elif ext in (".jpg", ".jpeg"):
+    worldfile = (
+        os.path.splitext(img_file)[0]
+        + ".jgw"
     )
 else:
     worldfile = (
