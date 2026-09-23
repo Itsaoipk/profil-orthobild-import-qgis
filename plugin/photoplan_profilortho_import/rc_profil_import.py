@@ -173,12 +173,34 @@ class RcProfilImporter:
         self.dialog = None
 
     def ausfuehren(self, img_files, csv_datei):
-        punkte = self.csv_lesen(csv_datei)
-        if not punkte:
+        alle_punkte = self.csv_lesen(csv_datei)
+        if not alle_punkte:
             raise Exception(
                 "Die CSV enthaelt keine verwertbaren Punkte "
                 "(Erwartet: P_Nr,X,Y,Z)."
             )
+        punkte, ausreisser = self.ausreisser_filtern(alle_punkte)
+        if not punkte:
+            raise Exception(
+                "Nach der Ausreisser-Filterung bleibt kein Punkt "
+                "uebrig. Bitte die Tachy-CSV pruefen."
+            )
+        if len(ausreisser) == 1:
+            print_log = (
+                "1 Punkt als Ausreisser ignoriert: {}".format(
+                    ", ".join(p["nr"] for p in ausreisser)
+                )
+            )
+        elif ausreisser:
+            print_log = (
+                "{} Punkte als Ausreisser ignoriert: {}".format(
+                    len(ausreisser),
+                    ", ".join(p["nr"] for p in ausreisser)
+                )
+            )
+        else:
+            print_log = ""
+        self.ausreisser_text = print_log
 
         bilder = []
         for img_file in img_files:
@@ -282,7 +304,6 @@ class RcProfilImporter:
             punkt["stationierung"] += versatz
 
         erste_crs = erste["crs"]
-        self.profil_punkt_layer_erzeugen(profil_punkte, erste_crs)
 
         profil_layer = []
         for bild in bilder:
@@ -290,6 +311,8 @@ class RcProfilImporter:
                 bild["img_file"], bild["pixel_x"], bild["pixel_y"],
                 bild["xmin"], grundhoehe, bild["crs"]
             ))
+
+        self.profil_punkt_layer_erzeugen(profil_punkte, erste_crs)
 
         if (
             QgsProject.instance().crs().isValid() is False
@@ -312,7 +335,7 @@ class RcProfilImporter:
 
         def abgeschlossen():
             self.meldung_zeigen(
-                bilder, punkte, profil_punkte, laenge,
+                bilder, punkte, alle_punkte, profil_punkte, laenge,
                 grundhoehe, versatz, erste_crs,
                 auto, anker_text, final
             )
@@ -323,6 +346,43 @@ class RcProfilImporter:
         self.dialog = ProfilNachjustageDialog.nachjustieren(
             geaendert, abgeschlossen, parent
         )
+
+    def ausreisser_filtern(self, punkte):
+        if len(punkte) < 3:
+            return list(punkte), []
+
+        xs = sorted(p["x"] for p in punkte)
+        ys = sorted(p["y"] for p in punkte)
+
+        def median(werte):
+            n = len(werte)
+            mitte = n // 2
+            if n % 2 == 1:
+                return werte[mitte]
+            return (werte[mitte - 1] + werte[mitte]) / 2.0
+
+        med_x = median(xs)
+        med_y = median(ys)
+
+        abst = sorted(
+            math.hypot(p["x"] - med_x, p["y"] - med_y)
+            for p in punkte
+        )
+        med_abst = median(abst)
+        schwell = max(med_abst * 5.0, 5.0)
+
+        gute = []
+        ausreisser = []
+        for p in punkte:
+            if (
+                math.hypot(p["x"] - med_x, p["y"] - med_y) > schwell
+            ):
+                ausreisser.append(p)
+            else:
+                gute.append(p)
+        if not gute:
+            return list(punkte), []
+        return gute, ausreisser
 
     def verankerung_bestimmen(self, punkte, erste):
         dx, dy = self.achse_berechnen(punkte)
@@ -709,7 +769,7 @@ class RcProfilImporter:
         return layer
 
     def meldung_zeigen(
-        self, bilder, punkte, profil_punkte, laenge,
+        self, bilder, punkte, alle_punkte, profil_punkte, laenge,
         grundhoehe, versatz, crs, auto, anker_text, final
     ):
         xs = [p["x"] for p in punkte]
@@ -718,17 +778,24 @@ class RcProfilImporter:
         stationen = [p["stationierung"] for p in profil_punkte]
 
         msg = (
-            "RealityCapture Profil-Import fuer QGIS, Version 2.13\n\n"
+            "RealityCapture Profil-Import fuer QGIS, Version 2.14\n\n"
             "Orthobilder: {}\n".format(len(bilder))
-            + "Tachy-Punkte: {}\n\n".format(len(punkte))
-            + "X-Verankerung:\n{}\n\n".format(anker_text)
+            + "Tachy-Punkte: {}".format(len(punkte))
+        )
+        if len(alle_punkte) != len(punkte):
+            msg += " ({} ignoriert als Ausreisser)".format(
+                len(alle_punkte) - len(punkte)
+            )
+        msg += (
+            "\n\nX-Verankerung:\n{}\n\n".format(anker_text)
             + "Grundhoehe: {:.3f} m\n".format(grundhoehe)
             + "Stations-Versatz: {:.2f} m\n".format(versatz)
             + "Punktkette: {:.2f} m (Stationierung {:.2f} bis {:.2f})\n\n".format(
                 laenge, min(stationen), max(stationen)
             )
             + "Diagnose:\n"
-            "Tachy UTM: X {:.2f} bis {:.2f}, Y {:.2f} bis {:.2f}, "
+            "Tachy UTM (gueltig): X {:.2f} bis {:.2f}, "
+            "Y {:.2f} bis {:.2f}, "
             "Z {:.3f} bis {:.3f}\n".format(
                 min(xs), max(xs), min(ys), max(ys), min(zs), max(zs)
             )
