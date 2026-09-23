@@ -18,6 +18,7 @@ from qgis.core import (
     QgsFeature,
     QgsField,
     QgsGeometry,
+    QgsLayerTreeLayer,
     QgsPointXY,
     QgsProject,
     QgsRasterLayer,
@@ -698,7 +699,7 @@ class RcProfilImporter:
         if gruppe is None:
             gruppe = root.addGroup(self.GRUPPEN_NAME)
         QgsProject.instance().addMapLayer(layer, False)
-        gruppe.addLayer(layer)
+        gruppe.insertChildNode(0, QgsLayerTreeLayer(layer))
         return layer
 
     def profil_layer_erzeugen(
