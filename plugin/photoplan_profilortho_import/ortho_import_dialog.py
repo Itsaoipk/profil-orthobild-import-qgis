@@ -42,6 +42,7 @@ class OrthoImportDialog:
     def __init__(self, iface):
         self.iface = iface
         self.aktion = None
+        self.aktion_rc = None
 
     def initGui(self):
 
@@ -57,14 +58,40 @@ class OrthoImportDialog:
             self.aktion
         )
 
+        self.aktion_rc = QAction(
+            "RealityCapture-Orthobilder importieren",
+            self.iface.mainWindow()
+        )
+
+        self.aktion_rc.triggered.connect(self.run_rc)
+
+        self.iface.addPluginToMenu(
+            "PhoToPlan Ortho-Import",
+            self.aktion_rc
+        )
+
     def unload(self):
 
-        if self.aktion:
-            self.iface.removePluginMenu(
-                "PhoToPlan Ortho-Import",
-                self.aktion
+        for aktion in (self.aktion, self.aktion_rc):
+            if aktion:
+                self.iface.removePluginMenu(
+                    "PhoToPlan Ortho-Import",
+                    aktion
+                )
+        self.aktion = None
+        self.aktion_rc = None
+
+    def run_rc(self):
+        try:
+            from .rc_import import RcOrthoImporter
+            importer = RcOrthoImporter(self.iface)
+            importer.ausfuehren()
+        except Exception as fehler:
+            QMessageBox.critical(
+                None,
+                "RealityCapture Ortho-Import",
+                str(fehler)
             )
-            self.aktion = None
 
     def run(self):
         try:
