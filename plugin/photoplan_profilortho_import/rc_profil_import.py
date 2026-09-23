@@ -167,18 +167,65 @@ class ProfilNachjustageDialog:
 class RcProfilImporter:
 
     GRUPPEN_NAME = "RC Profile"
-    PUNKT_LAYER_NAME = "Tachy-Punkte (Profil)"
+    PUNKT_LAYER_NAME = "Passpunkte (Profil)"
+    EINMESSUNG_LAYER_NAME = "Einmessung (Profil)"
 
     def __init__(self, iface=None):
         self.iface = iface
         self.dialog = None
 
+    def punkte_quelle_lesen(self, pfad):
+        if pfad.lower().endswith(".shp"):
+            return self.shapefile_lesen(pfad)
+        return self.csv_lesen(pfad)
+
+    @staticmethod
+    def shapefile_lesen(pfad):
+        layer = QgsVectorLayer(pfad, "tachy_tmp", "ogr")
+        if not layer.isValid():
+            raise Exception(
+                "Das Shapefile konnte nicht geoeffnet werden: " + pfad
+            )
+        feld_z = None
+        feld_nr = None
+        for name in layer.fields().names():
+            klein = name.lower()
+            if feld_z is None and klein in ("z", "ehoehe", "z_wert"):
+                feld_z = name
+            if feld_nr is None and klein in (
+                "punkt_id", "p_nr", "punktnummer", "id"
+            ):
+                feld_nr = name
+        if feld_z is None:
+            raise Exception(
+                "Im Shapefile wurde kein Hoehenfeld gefunden "
+                "(erwartet: Z oder eHoehe)."
+            )
+        punkte = []
+        for feature in layer.getFeatures():
+            geom = feature.geometry()
+            if geom is None or geom.isEmpty():
+                continue
+            punkt = geom.asPoint()
+            nr = feature[feld_nr] if feld_nr else ""
+            if nr is None:
+                nr = ""
+            punkte.append({
+                "nr": str(nr),
+                "x": punkt.x(),
+                "y": punkt.y(),
+                "z": float(feature[feld_z]),
+                "pp": "_PP_" in str(nr).upper()
+            })
+        layer = None
+        return punkte
+
     def ausfuehren(self, img_files, csv_datei):
-        alle_punkte = self.csv_lesen(csv_datei)
+        alle_punkte = self.punkte_quelle_lesen(csv_datei)
         if not alle_punkte:
             raise Exception(
-                "Die CSV enthaelt keine verwertbaren Punkte "
-                "(Erwartet: P_Nr,X,Y,Z)."
+                "Die Punktquelle enthaelt keine verwertbaren Punkte "
+                "(CSV: P_Nr,X,Y,Z / Shapefile: Punktgeometrie + Z)."
             )
         punkte, ausreisser = self.ausreisser_filtern(alle_punkte)
         if not punkte:
@@ -244,7 +291,7 @@ class RcProfilImporter:
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel(
             "Grundhoehe (Unterkante des Profils):\n"
-            "Voreinstellung: tiefster Tachy-Punkt "
+            "Voreinstellung: tiefster vermessener Punkt "
             "({} mit z = {:.3f} m)".format(
                 tiefster["nr"] or "--", grundhoehe_standard
             )
@@ -543,13 +590,12 @@ class RcProfilImporter:
                 ausdehnung = QgsRectangle(layer.extent())
             else:
                 ausdehnung.combineExtentWith(layer.extent())
-        for layer in QgsProject.instance().mapLayersByName(
-            self.PUNKT_LAYER_NAME
-        ):
-            if ausdehnung is None:
-                ausdehnung = QgsRectangle(layer.extent())
-            else:
-                ausdehnung.combineExtentWith(layer.extent())
+        for name in (self.PUNKT_LAYER_NAME, self.EINMESSUNG_LAYER_NAME):
+            for layer in QgsProject.instance().mapLayersByName(name):
+                if ausdehnung is None:
+                    ausdehnung = QgsRectangle(layer.extent())
+                else:
+                    ausdehnung.combineExtentWith(layer.extent())
         if ausdehnung is not None and not ausdehnung.isEmpty():
             canvas = self.iface.mapCanvas()
             canvas.setExtent(ausdehnung)
@@ -605,7 +651,8 @@ class RcProfilImporter:
                     "nr": teile[0],
                     "x": x,
                     "y": y,
-                    "z": z
+                    "z": z,
+                    "pp": "_PP_" in teile[0].upper()
                 })
         return punkte
 
@@ -638,10 +685,9 @@ class RcProfilImporter:
     def profil_punkte_erneuern(
         self, profil_punkte, laenge, vx, vy, spiegeln, crs
     ):
-        for layer in QgsProject.instance().mapLayersByName(
-            self.PUNKT_LAYER_NAME
-        ):
-            QgsProject.instance().removeMapLayer(layer.id())
+        for name in (self.PUNKT_LAYER_NAME, self.EINMESSUNG_LAYER_NAME):
+            for layer in QgsProject.instance().mapLayersByName(name):
+                QgsProject.instance().removeMapLayer(layer.id())
 
         effektive = []
         for punkt in profil_punkte:
@@ -652,7 +698,8 @@ class RcProfilImporter:
             effektive.append({
                 "nr": punkt["nr"],
                 "stationierung": s + vx,
-                "z": punkt["z"] + vy
+                "z": punkt["z"] + vy,
+                "pp": punkt.get("pp", False)
             })
         self.profil_punkt_layer_erzeugen(effektive, crs)
 
@@ -670,37 +717,51 @@ class RcProfilImporter:
         return RcOrthoImporter(self.iface).crs_fragen()
 
     def profil_punkt_layer_erzeugen(self, profil_punkte, crs):
-        layer = QgsVectorLayer(
-            "Point?crs=" + crs.authid(),
-            self.PUNKT_LAYER_NAME,
-            "memory"
-        )
-        provider = layer.dataProvider()
-        provider.addAttributes([
-            QgsField("P_Nr", QVariant.String),
-            QgsField("Stationierung", QVariant.Double),
-            QgsField("Z", QVariant.Double)
-        ])
-        layer.updateFields()
-        for punkt in profil_punkte:
-            feat = QgsFeature(layer.fields())
-            feat["P_Nr"] = punkt["nr"]
-            feat["Stationierung"] = punkt["stationierung"]
-            feat["Z"] = punkt["z"]
-            feat.setGeometry(
-                QgsGeometry.fromPointXY(
-                    QgsPointXY(punkt["stationierung"], punkt["z"])
-                )
+        passpunkte = [
+            p for p in profil_punkte if p.get("pp", False)
+        ]
+        einmessung = [
+            p for p in profil_punkte if not p.get("pp", False)
+        ]
+        erstellt = []
+        for name, punkte in (
+            (self.EINMESSUNG_LAYER_NAME, einmessung),
+            (self.PUNKT_LAYER_NAME, passpunkte)
+        ):
+            if not punkte:
+                continue
+            layer = QgsVectorLayer(
+                "Point?crs=" + crs.authid(),
+                name,
+                "memory"
             )
-            provider.addFeature(feat)
-        layer.updateExtents()
-        root = QgsProject.instance().layerTreeRoot()
-        gruppe = root.findGroup(self.GRUPPEN_NAME)
-        if gruppe is None:
-            gruppe = root.addGroup(self.GRUPPEN_NAME)
-        QgsProject.instance().addMapLayer(layer, False)
-        gruppe.insertChildNode(0, QgsLayerTreeLayer(layer))
-        return layer
+            provider = layer.dataProvider()
+            provider.addAttributes([
+                QgsField("P_Nr", QVariant.String),
+                QgsField("Stationierung", QVariant.Double),
+                QgsField("Z", QVariant.Double)
+            ])
+            layer.updateFields()
+            for punkt in punkte:
+                feat = QgsFeature(layer.fields())
+                feat["P_Nr"] = punkt["nr"]
+                feat["Stationierung"] = punkt["stationierung"]
+                feat["Z"] = punkt["z"]
+                feat.setGeometry(
+                    QgsGeometry.fromPointXY(
+                        QgsPointXY(punkt["stationierung"], punkt["z"])
+                    )
+                )
+                provider.addFeature(feat)
+            layer.updateExtents()
+            root = QgsProject.instance().layerTreeRoot()
+            gruppe = root.findGroup(self.GRUPPEN_NAME)
+            if gruppe is None:
+                gruppe = root.addGroup(self.GRUPPEN_NAME)
+            QgsProject.instance().addMapLayer(layer, False)
+            gruppe.insertChildNode(0, QgsLayerTreeLayer(layer))
+            erstellt.append(layer)
+        return erstellt
 
     def profil_layer_erzeugen(
         self, img_file, pixel_x, pixel_y,
