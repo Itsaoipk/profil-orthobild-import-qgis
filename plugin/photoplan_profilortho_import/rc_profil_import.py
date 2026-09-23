@@ -816,6 +816,12 @@ class RcProfilImporter:
                     erste["box"]["w"]
                 )
             )
+        else:
+            msg += (
+                "rsortho-Box: NICHT GEFUNDEN - keine passende "
+                ".rsortho neben dem Orthobild (gleicher Name wie das Bild "
+                "oder 'ortho_projection' im Dateinamen).\n"
+            )
 
         for bild in bilder:
             msg += "Bild: xmin = {:.2f} m ({})\n".format(

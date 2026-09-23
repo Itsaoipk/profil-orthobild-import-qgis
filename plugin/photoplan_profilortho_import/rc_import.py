@@ -94,9 +94,25 @@ class RcOrthoImporter:
 
     @staticmethod
     def rsortho_finden(img_file):
-        kandidat = os.path.splitext(img_file)[0] + ".rsortho"
+        basis_ohne_endung = os.path.splitext(img_file)[0]
+        kandidat = basis_ohne_endung + ".rsortho"
         if os.path.isfile(kandidat):
             return kandidat
+        ordner = os.path.dirname(img_file) or "."
+        for name in sorted(os.listdir(ordner)):
+            if not name.lower().endswith(".rsortho"):
+                continue
+            if name.lower() == os.path.basename(basis_ohne_endung).lower() + ".rsortho":
+                continue
+            kandidat = os.path.join(ordner, name)
+            if "ortho_projection" in name.lower():
+                return kandidat
+        for name in sorted(os.listdir(ordner)):
+            if not name.lower().endswith(".rsortho"):
+                continue
+            if "ortho_projection" in name.lower():
+                continue
+            return os.path.join(ordner, name)
         return None
 
     def crs_ermitteln(self, dateien):
