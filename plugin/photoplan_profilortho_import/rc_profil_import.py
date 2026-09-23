@@ -180,6 +180,21 @@ class RcProfilImporter:
         return self.csv_lesen(pfad)
 
     @staticmethod
+    def plugin_version():
+        try:
+            metadata = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                "metadata.txt"
+            )
+            with open(metadata, "r", encoding="utf-8") as f:
+                for zeile in f:
+                    if zeile.strip().lower().startswith("version="):
+                        return zeile.strip().split("=", 1)[1].strip()
+        except OSError:
+            pass
+        return "unbekannt"
+
+    @staticmethod
     def shapefile_lesen(pfad):
         layer = QgsVectorLayer(pfad, "tachy_tmp", "ogr")
         if not layer.isValid():
@@ -190,16 +205,26 @@ class RcProfilImporter:
         feld_nr = None
         for name in layer.fields().names():
             klein = name.lower()
-            if feld_z is None and klein in ("z", "ehoehe", "z_wert"):
+            if klein in ("z", "z_wert"):
                 feld_z = name
             if feld_nr is None and klein in (
                 "punkt_id", "p_nr", "punktnummer", "id"
             ):
                 feld_nr = name
         if feld_z is None:
+            for name in layer.fields().names():
+                if name.lower() == "ohoehe":
+                    feld_z = name
+                    break
+        if feld_z is None:
+            for name in layer.fields().names():
+                if name.lower() == "ehoehe":
+                    feld_z = name
+                    break
+        if feld_z is None:
             raise Exception(
                 "Im Shapefile wurde kein Hoehenfeld gefunden "
-                "(erwartet: Z oder eHoehe)."
+                "(erwartet: Z, oHoehe oder eHoehe)."
             )
         punkte = []
         for feature in layer.getFeatures():
@@ -840,8 +865,10 @@ class RcProfilImporter:
         stationen = [p["stationierung"] for p in profil_punkte]
 
         msg = (
-            "RealityCapture Profil-Import fuer QGIS, Version 2.14\n\n"
-            "Orthobilder: {}\n".format(len(bilder))
+            "RealityCapture Profil-Import fuer QGIS, Version {}\n\n".format(
+                self.plugin_version()
+            )
+            + "Orthobilder: {}\n".format(len(bilder))
             + "Tachy-Punkte: {}".format(len(punkte))
         )
         if len(alle_punkte) != len(punkte):
