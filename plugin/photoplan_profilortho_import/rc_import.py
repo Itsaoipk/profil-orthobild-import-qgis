@@ -36,8 +36,7 @@ class RcOrthoImporter:
     def __init__(self, iface=None):
         self.iface = iface
 
-    def ausfuehren(self):
-        dateien = self.bilder_waehlen()
+    def ausfuehren_mit_bildern(self, dateien):
         if not dateien:
             raise Exception("Keine Orthobilder gewählt.")
 
@@ -83,15 +82,6 @@ class RcOrthoImporter:
             self.iface.mapCanvas().zoomToFullExtent()
 
         self.meldung_zeigen(dateien, worldfiles, crs)
-
-    def bilder_waehlen(self):
-        dateien, _ = QFileDialog.getOpenFileNames(
-            None,
-            "RealityCapture-Orthobilder wählen",
-            "",
-            BILD_FILTER
-        )
-        return dateien
 
     @staticmethod
     def worldfile_finden(img_file):

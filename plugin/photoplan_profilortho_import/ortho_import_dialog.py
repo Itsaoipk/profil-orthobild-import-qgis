@@ -70,23 +70,9 @@ class OrthoImportDialog:
             self.aktion_rc
         )
 
-        self.aktion_rc_profil = QAction(
-            "RealityCapture-Profil importieren (Tachy)",
-            self.iface.mainWindow()
-        )
-
-        self.aktion_rc_profil.triggered.connect(self.run_rc_profil)
-
-        self.iface.addPluginToMenu(
-            "Profil_Ortho_Import",
-            self.aktion_rc_profil
-        )
-
     def unload(self):
 
-        for aktion in (
-            self.aktion, self.aktion_rc, self.aktion_rc_profil
-        ):
+        for aktion in (self.aktion, self.aktion_rc):
             if aktion:
                 self.iface.removePluginMenu(
                     "Profil_Ortho_Import",
@@ -94,29 +80,38 @@ class OrthoImportDialog:
                 )
         self.aktion = None
         self.aktion_rc = None
-        self.aktion_rc_profil = None
 
     def run_rc(self):
         try:
-            from .rc_import import RcOrthoImporter
-            importer = RcOrthoImporter(self.iface)
-            importer.ausfuehren()
+            from .rc_import import RcOrthoImporter, BILD_FILTER
+            from .rc_profil_import import RcProfilImporter
+
+            img_files, _ = QFileDialog.getOpenFileNames(
+                None,
+                "RealityCapture-Orthobilder wählen",
+                "",
+                BILD_FILTER
+            )
+            if not img_files:
+                raise Exception("Keine Orthobilder gewählt.")
+
+            csv_datei, _ = QFileDialog.getOpenFileName(
+                None,
+                "Tachy-Punkte wählen (CSV) - Abbrechen für Flächen-Modus",
+                os.path.dirname(img_files[0]),
+                "CSV (*.csv);;Text (*.txt);;Alle Dateien (*.*)"
+            )
+
+            if csv_datei:
+                importer = RcProfilImporter(self.iface)
+                importer.ausfuehren(img_files, csv_datei)
+            else:
+                importer = RcOrthoImporter(self.iface)
+                importer.ausfuehren_mit_bildern(img_files)
         except Exception as fehler:
             QMessageBox.critical(
                 None,
                 "RealityCapture Ortho-Import",
-                str(fehler)
-            )
-
-    def run_rc_profil(self):
-        try:
-            from .rc_profil_import import RcProfilImporter
-            importer = RcProfilImporter(self.iface)
-            importer.ausfuehren()
-        except Exception as fehler:
-            QMessageBox.critical(
-                None,
-                "RealityCapture Profil-Import",
                 str(fehler)
             )
 
