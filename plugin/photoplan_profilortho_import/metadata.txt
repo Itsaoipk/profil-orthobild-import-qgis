@@ -1,7 +1,7 @@
 [general]
 name=Profil_Ortho_Import
 description=Profil-Orthobild-Import nach QGIS mit zwei Zweigen: AutoCAD/Asbuilt (PhoToPlan, PPB/PRK) und RealityCapture (.rsortho + Worldfile)
-version=2.10
+version=2.12
 qgisMinimumVersion=3.10
 author=Itsaoipk
 email=itsaoipk@example.com

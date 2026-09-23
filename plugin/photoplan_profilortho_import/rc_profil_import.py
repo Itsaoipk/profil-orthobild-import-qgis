@@ -22,6 +22,7 @@ from qgis.core import (
     QgsProject,
     QgsRasterLayer,
     QgsRasterTransparency,
+    QgsRectangle,
     QgsVectorLayer
 )
 
@@ -33,26 +34,20 @@ class ProfilNachjustageDialog:
     SCHRITT = 0.01
 
     @staticmethod
-    def frage():
-        antwort = QMessageBox.question(
-            None,
-            "Profil prüfen",
-            "Liegen die Tachy-Punkte richtig auf dem Profilbild?",
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.Yes
-        )
-        return antwort == QMessageBox.Yes
+    def nachjustieren(geaendert, abgeschlossen, parent=None):
 
-    @staticmethod
-    def nachjustieren(geaendert):
         zustand = {"vx": 0.0, "vy": 0.0, "spiegeln": False}
 
-        dialog = QDialog(None)
+        dialog = QDialog(parent)
         dialog.setWindowTitle("Punkte auf dem Profil justieren")
+        dialog.setModal(False)
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel(
+            "Karte frei bedienbar (zoomen/verschieben), "
+            "während dieses Fenster offen ist.\n"
             "Tachy-Punkte relativ zum Profilbild verschieben.\n"
-            "Pfeile: 1 Klick = 1 cm (gedrückt halten = wiederholt)."
+            "Pfeile: 1 Klick = 1 cm (gedrückt halten = wiederholt).\n"
+            "Passt alles: einfach 'OK' klicken."
         ))
 
         spin_x = QDoubleSpinBox(dialog)
@@ -144,29 +139,38 @@ class ProfilNachjustageDialog:
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel,
             parent=dialog
         )
-        button.accepted.connect(dialog.accept)
-        button.rejected.connect(dialog.reject)
-        layout.addWidget(button)
-        dialog.resize(360, 380)
 
-        if dialog.exec_() != QDialog.Accepted:
+        def ok():
+            dialog.close()
+            abgeschlossen()
+
+        def abbrechen():
             zustand["vx"] = 0.0
             zustand["vy"] = 0.0
             zustand["spiegeln"] = False
             geaendert(0.0, 0.0, False)
-            return 0.0, 0.0, False
+            dialog.close()
+            abgeschlossen()
 
-        return zustand["vx"], zustand["vy"], zustand["spiegeln"]
+        button.accepted.connect(ok)
+        button.rejected.connect(abbrechen)
+        layout.addWidget(button)
+        dialog.resize(380, 400)
+
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+        return dialog
 
 
 class RcProfilImporter:
 
     GRUPPEN_NAME = "RC Profile"
-    GRUPPEN_NAME_PUNKTE = "RC Tachy-Punkte"
     PUNKT_LAYER_NAME = "Tachy-Punkte (Profil)"
 
     def __init__(self, iface=None):
         self.iface = iface
+        self.dialog = None
 
     def ausfuehren(self, img_files, csv_datei):
         punkte = self.csv_lesen(csv_datei)
@@ -175,6 +179,36 @@ class RcProfilImporter:
                 "Die CSV enthaelt keine verwertbaren Punkte "
                 "(Erwartet: P_Nr,X,Y,Z)."
             )
+
+        bilder = []
+        for img_file in img_files:
+            worldfile = RcOrthoImporter.worldfile_finden(img_file)
+            if worldfile is None:
+                raise Exception(
+                    "Keine Worldfile gefunden für "
+                    + os.path.basename(img_file)
+                    + ". Die Worldfile muss neben dem Orthobild liegen "
+                    "und gleich heissen (z. B. Ortho.tif + Ortho.tfw)."
+                )
+            pixel_x, pixel_y, origin_x, origin_y = (
+                self.worldfile_lesen(worldfile)
+            )
+            breite_m = self.bildbreite(img_file, pixel_x)
+            crs = self.crs_fuer(img_file)
+            bilder.append({
+                "img_file": img_file,
+                "pixel_x": pixel_x,
+                "pixel_y": pixel_y,
+                "origin_x": origin_x,
+                "origin_y": origin_y,
+                "breite_m": breite_m,
+                "crs": crs
+            })
+
+        erste = bilder[0]
+        auto, profil_punkte, anker_text = self.verankerung_bestimmen(
+            punkte, erste
+        )
 
         grundhoehe_standard = min(p["z"] for p in punkte)
         tiefster = min(punkte, key=lambda p: p["z"])
@@ -197,10 +231,19 @@ class RcProfilImporter:
         spin_grundhoehe.setSuffix(" m")
         layout.addWidget(spin_grundhoehe)
 
-        layout.addWidget(QLabel(
-            "Stationierung der linken Bildkante "
-            "(0 = Zaehlung beginnt am linken Rand):"
-        ))
+        if auto:
+            layout.addWidget(QLabel(
+                "X-Platzierung: AUTOMATISCH exakt über die "
+                "Worldfile-UTM-Werte.\nStationierung 0 = linke "
+                "Bildkante. Globaler Versatz meist 0:"
+            ))
+        else:
+            layout.addWidget(QLabel(
+                "X-Platzierung: Schaetzung ueber die Punktkette "
+                "(Worldfile passt NICHT zu den Punkten!).\n"
+                "Stationierung der linken Bildkante "
+                "(0 = Zaehlung am linken Rand):"
+            ))
         spin_stationierung = QDoubleSpinBox(dialog)
         spin_stationierung.setRange(-1000.0, 10000.0)
         spin_stationierung.setDecimals(2)
@@ -216,44 +259,33 @@ class RcProfilImporter:
         button.accepted.connect(dialog.accept)
         button.rejected.connect(dialog.reject)
         layout.addWidget(button)
-        dialog.resize(440, 260)
+        dialog.resize(470, 320)
 
         if dialog.exec_() != QDialog.Accepted:
             raise Exception("Vorgang abgebrochen")
 
         grundhoehe = spin_grundhoehe.value()
-        stationierung = spin_stationierung.value()
+        versatz = spin_stationierung.value()
 
-        profil_punkte = self.punkte_projizieren(punkte, False)
+        if auto:
+            for bild in bilder:
+                bild["xmin"] = (bild["origin_x"] - erste["origin_x"]) + versatz
+        else:
+            for bild in bilder:
+                bild["xmin"] = versatz
+
         laenge = max(p["stationierung"] for p in profil_punkte)
+        for punkt in profil_punkte:
+            punkt["stationierung"] += versatz
 
-        erste_crs = None
-        erste_worldfile = None
+        erste_crs = erste["crs"]
+        self.profil_punkt_layer_erzeugen(profil_punkte, erste_crs)
+
         profil_layer = []
-        for img_file in img_files:
-            worldfile = RcOrthoImporter.worldfile_finden(img_file)
-            if worldfile is None:
-                raise Exception(
-                    "Keine Worldfile gefunden für "
-                    + os.path.basename(img_file)
-                    + ". Die Worldfile muss neben dem Orthobild liegen "
-                    "und gleich heissen (z. B. Ortho.tif + Ortho.tfw)."
-                )
-            pixel_x, pixel_y, origin_x, origin_y = (
-                self.worldfile_lesen(worldfile)
-            )
-            if erste_worldfile is None:
-                erste_worldfile = (origin_x, origin_y)
-            crs = self.crs_fuer(img_file)
-            if erste_crs is None:
-                erste_crs = crs
-                self.punkt_layer_erzeugen(punkte, crs, csv_datei)
-                self.profil_punkt_layer_erzeugen(
-                    profil_punkte, crs
-                )
+        for bild in bilder:
             profil_layer.append(self.profil_layer_erzeugen(
-                img_file, pixel_x, pixel_y,
-                stationierung, grundhoehe, crs
+                bild["img_file"], bild["pixel_x"], bild["pixel_y"],
+                bild["xmin"], grundhoehe, bild["crs"]
             ))
 
         if (
@@ -263,9 +295,7 @@ class RcProfilImporter:
         ):
             QgsProject.instance().setCrs(erste_crs)
 
-        if self.iface is not None and profil_layer:
-            self.iface.setActiveLayer(profil_layer[0])
-            self.iface.zoomToActiveLayer()
+        self.auf_profil_zoomen(profil_layer)
 
         final = {"vx": 0.0, "vy": 0.0, "spiegeln": False}
 
@@ -277,14 +307,118 @@ class RcProfilImporter:
                 profil_punkte, laenge, vx, vy, spiegeln, erste_crs
             )
 
-        if not ProfilNachjustageDialog.frage():
-            ProfilNachjustageDialog.nachjustieren(geaendert)
+        def abgeschlossen():
+            self.meldung_zeigen(
+                bilder, punkte, profil_punkte, laenge,
+                grundhoehe, versatz, erste_crs,
+                auto, anker_text, final
+            )
 
-        self.meldung_zeigen(
-            img_files, punkte, profil_punkte, laenge,
-            grundhoehe, stationierung, erste_crs,
-            erste_worldfile, final
+        parent = None
+        if self.iface is not None:
+            parent = self.iface.mainWindow()
+        self.dialog = ProfilNachjustageDialog.nachjustieren(
+            geaendert, abgeschlossen, parent
         )
+
+    def verankerung_bestimmen(self, punkte, erste):
+        dx, dy = self.achse_berechnen(punkte)
+        if abs(dx) >= abs(dy):
+            bild_x_min = erste["origin_x"]
+            bild_x_max = erste["origin_x"] + erste["breite_m"]
+            xs = [p["x"] for p in punkte]
+            toleranz = erste["breite_m"] + 2.0
+            if (
+                max(xs) < bild_x_max + toleranz
+                and min(xs) > bild_x_min - toleranz
+            ):
+                profil_punkte = [
+                    {
+                        "nr": p["nr"],
+                        "stationierung": p["x"] - bild_x_min,
+                        "z": p["z"]
+                    }
+                    for p in punkte
+                ]
+                anker_text = (
+                    "AUTOMATISCH EXAKT: Worldfile-UTM und Tachy-Punkte "
+                    "passen zusammen. Jeder Punkt sitzt per Ostwert "
+                    "exakt an seiner Bildposition. Die Spiegelrichtung "
+                    "ergibt sich aus den Koordinaten - kein Raten."
+                )
+                return True, profil_punkte, anker_text
+
+        profil_punkte = self.punkte_projizieren(punkte, False)
+        abstand = self.worldfile_punktabstand(punkte, erste)
+        anker_text = (
+            "SCHAETZUNG (Punktkette): Worldfile und Tachy-Punkte "
+            "liegen {:.1f} km auseinander - sie stammen vermutlich "
+            "von verschiedenen RealityCapture-Exporten. Automatische "
+            "exakte Platzierung NICHT moeglich. Bitte dafuer sorgen, "
+            "dass Worldfile (.tfw) und Tachy-CSV zum selben Export "
+            "gehoeren, dann sitzt alles automatisch.".format(
+                abstand / 1000 if abstand > 1000 else abstand
+            )
+        )
+        return False, profil_punkte, anker_text
+
+    @staticmethod
+    def worldfile_punktabstand(punkte, erste):
+        mitte_x = sum(p["x"] for p in punkte) / len(punkte)
+        mitte_y = sum(p["y"] for p in punkte) / len(punkte)
+        bild_mitte_x = erste["origin_x"] + erste["breite_m"] / 2
+        return math.hypot(
+            bild_mitte_x - mitte_x, erste["origin_y"] - mitte_y
+        )
+
+    @staticmethod
+    def achse_berechnen(punkte):
+        n = len(punkte)
+        mx = sum(p["x"] for p in punkte) / n
+        my = sum(p["y"] for p in punkte) / n
+        sxx = sum((p["x"] - mx) ** 2 for p in punkte)
+        syy = sum((p["y"] - my) ** 2 for p in punkte)
+        sxy = sum(
+            (p["x"] - mx) * (p["y"] - my) for p in punkte
+        )
+        theta = 0.5 * math.atan2(2 * sxy, sxx - syy)
+        return math.cos(theta), math.sin(theta)
+
+    @staticmethod
+    def bildbreite(img_file, pixel_x):
+        from osgeo import gdal
+
+        src = gdal.Open(img_file)
+        if src is None:
+            raise Exception(
+                "Orthobild konnte nicht geoeffnet werden: " + img_file
+            )
+        breite_m = src.RasterXSize * pixel_x
+        src = None
+        return breite_m
+
+    def auf_profil_zoomen(self, profil_layer):
+        if self.iface is None:
+            return
+        ausdehnung = None
+        for layer in profil_layer:
+            if ausdehnung is None:
+                ausdehnung = QgsRectangle(layer.extent())
+            else:
+                ausdehnung.combineWith(layer.extent())
+        for layer in QgsProject.instance().mapLayersByName(
+            self.PUNKT_LAYER_NAME
+        ):
+            if ausdehnung is None:
+                ausdehnung = QgsRectangle(layer.extent())
+            else:
+                ausdehnung.combineWith(layer.extent())
+        if ausdehnung is not None and not ausdehnung.isEmpty():
+            canvas = self.iface.mapCanvas()
+            canvas.setExtent(ausdehnung)
+            canvas.refresh()
+        if profil_layer:
+            self.iface.setActiveLayer(profil_layer[0])
 
     @staticmethod
     def worldfile_lesen(worldfile):
@@ -340,17 +474,10 @@ class RcProfilImporter:
 
     @staticmethod
     def punkte_projizieren(punkte, spiegeln):
+        dx, dy = RcProfilImporter.achse_berechnen(punkte)
         n = len(punkte)
         mx = sum(p["x"] for p in punkte) / n
         my = sum(p["y"] for p in punkte) / n
-        sxx = sum((p["x"] - mx) ** 2 for p in punkte)
-        syy = sum((p["y"] - my) ** 2 for p in punkte)
-        sxy = sum(
-            (p["x"] - mx) * (p["y"] - my) for p in punkte
-        )
-        theta = 0.5 * math.atan2(2 * sxy, sxx - syy)
-        dx = math.cos(theta)
-        dy = math.sin(theta)
 
         rohwerte = [
             (p["x"] - mx) * dx + (p["y"] - my) * dy for p in punkte
@@ -404,43 +531,6 @@ class RcProfilImporter:
         if projekt.isValid():
             return projekt
         return RcOrthoImporter(self.iface).crs_fragen()
-
-    def punkt_layer_erzeugen(self, punkte, crs, csv_datei):
-        layer = QgsVectorLayer(
-            "Point?crs=" + crs.authid(),
-            "Tachy-Punkte ({})".format(
-                os.path.splitext(os.path.basename(csv_datei))[0]
-            ),
-            "memory"
-        )
-        provider = layer.dataProvider()
-        provider.addAttributes([
-            QgsField("P_Nr", QVariant.String),
-            QgsField("X", QVariant.Double),
-            QgsField("Y", QVariant.Double),
-            QgsField("Z", QVariant.Double)
-        ])
-        layer.updateFields()
-        for punkt in punkte:
-            feat = QgsFeature(layer.fields())
-            feat["P_Nr"] = punkt["nr"]
-            feat["X"] = punkt["x"]
-            feat["Y"] = punkt["y"]
-            feat["Z"] = punkt["z"]
-            feat.setGeometry(
-                QgsGeometry.fromPointXY(
-                    QgsPointXY(punkt["x"], punkt["y"])
-                )
-            )
-            provider.addFeature(feat)
-        layer.updateExtents()
-        root = QgsProject.instance().layerTreeRoot()
-        gruppe = root.findGroup(self.GRUPPEN_NAME_PUNKTE)
-        if gruppe is None:
-            gruppe = root.addGroup(self.GRUPPEN_NAME_PUNKTE)
-        QgsProject.instance().addMapLayer(layer, False)
-        gruppe.addLayer(layer)
-        return layer
 
     def profil_punkt_layer_erzeugen(self, profil_punkte, crs):
         layer = QgsVectorLayer(
@@ -543,48 +633,44 @@ class RcProfilImporter:
         return layer
 
     def meldung_zeigen(
-        self, img_files, punkte, profil_punkte, laenge,
-        grundhoehe, stationierung, crs, worldfile, final
+        self, bilder, punkte, profil_punkte, laenge,
+        grundhoehe, versatz, crs, auto, anker_text, final
     ):
         xs = [p["x"] for p in punkte]
         ys = [p["y"] for p in punkte]
         zs = [p["z"] for p in punkte]
+        stationen = [p["stationierung"] for p in profil_punkte]
 
         msg = (
-            "RealityCapture Profil-Import fuer QGIS, Version 2.10\n\n"
-            "Orthobilder: {}\n".format(len(img_files))
+            "RealityCapture Profil-Import fuer QGIS, Version 2.12\n\n"
+            "Orthobilder: {}\n".format(len(bilder))
             + "Tachy-Punkte: {}\n\n".format(len(punkte))
+            + "X-Verankerung:\n{}\n\n".format(anker_text)
             + "Grundhoehe: {:.3f} m\n".format(grundhoehe)
-            + "Stationierung links: {:.2f} m\n".format(stationierung)
-            + "Punktkette: {:.2f} m\n\n".format(laenge)
+            + "Stations-Versatz: {:.2f} m\n".format(versatz)
+            + "Punktkette: {:.2f} m (Stationierung {:.2f} bis {:.2f})\n\n".format(
+                laenge, min(stationen), max(stationen)
+            )
             + "Diagnose:\n"
-            "Tachy UTM: X {:.2f} bis {:.2f}, Y {:.2f} bis {:.2f}\n".format(
-                min(xs), max(xs), min(ys), max(ys)
+            "Tachy UTM: X {:.2f} bis {:.2f}, Y {:.2f} bis {:.2f}, "
+            "Z {:.3f} bis {:.3f}\n".format(
+                min(xs), max(xs), min(ys), max(ys), min(zs), max(zs)
             )
         )
 
-        if worldfile is not None:
-            mitte_x = (min(xs) + max(xs)) / 2
-            mitte_y = (min(ys) + max(ys)) / 2
-            abstand = math.hypot(
-                worldfile[0] - mitte_x, worldfile[1] - mitte_y
+        erste = bilder[0]
+        msg += (
+            "Worldfile 1: Ursprung X {:.2f}, Y {:.2f}, "
+            "Bildbreite {:.2f} m\n".format(
+                erste["origin_x"], erste["origin_y"], erste["breite_m"]
             )
-            msg += (
-                "Worldfile-Ursprung: X {:.2f}, Y {:.2f}\n".format(
-                    worldfile[0], worldfile[1]
-                )
+        )
+
+        for bild in bilder:
+            msg += "Bild: xmin = {:.2f} m ({})\n".format(
+                bild["xmin"],
+                os.path.basename(bild["img_file"])
             )
-            if abstand > 1000:
-                msg += (
-                    "WARNUNG: Worldfile liegt {:.1f} km von den "
-                    "Tachy-Punkten entfernt - sie stammt vermutlich "
-                    "von einem anderen Export!\n".format(abstand / 1000)
-                )
-            else:
-                msg += (
-                    "Worldfile liegt {:.2f} m neben den "
-                    "Tachy-Punkten.\n".format(abstand)
-                )
 
         msg += (
             "\nPunkt-Versatz: X {:.0f} cm, Y {:.0f} cm{}\n\n".format(
