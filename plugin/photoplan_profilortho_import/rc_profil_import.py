@@ -22,6 +22,7 @@ from qgis.core import (
     QgsProject,
     QgsRasterLayer,
     QgsRasterTransparency,
+    QgsRectangle,
     QgsVectorLayer
 )
 
@@ -33,26 +34,20 @@ class ProfilNachjustageDialog:
     SCHRITT = 0.01
 
     @staticmethod
-    def frage():
-        antwort = QMessageBox.question(
-            None,
-            "Profil prüfen",
-            "Liegen die Tachy-Punkte richtig auf dem Profilbild?",
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.Yes
-        )
-        return antwort == QMessageBox.Yes
+    def nachjustieren(geaendert, abgeschlossen, parent=None):
 
-    @staticmethod
-    def nachjustieren(geaendert):
         zustand = {"vx": 0.0, "vy": 0.0, "spiegeln": False}
 
-        dialog = QDialog(None)
+        dialog = QDialog(parent)
         dialog.setWindowTitle("Punkte auf dem Profil justieren")
+        dialog.setModal(False)
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel(
+            "Karte frei bedienbar (zoomen/verschieben), "
+            "während dieses Fenster offen ist.\n"
             "Tachy-Punkte relativ zum Profilbild verschieben.\n"
-            "Pfeile: 1 Klick = 1 cm (gedrückt halten = wiederholt)."
+            "Pfeile: 1 Klick = 1 cm (gedrückt halten = wiederholt).\n"
+            "Passt alles: einfach 'OK' klicken."
         ))
 
         spin_x = QDoubleSpinBox(dialog)
@@ -144,29 +139,38 @@ class ProfilNachjustageDialog:
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel,
             parent=dialog
         )
-        button.accepted.connect(dialog.accept)
-        button.rejected.connect(dialog.reject)
-        layout.addWidget(button)
-        dialog.resize(360, 380)
 
-        if dialog.exec_() != QDialog.Accepted:
+        def ok():
+            dialog.close()
+            abgeschlossen()
+
+        def abbrechen():
             zustand["vx"] = 0.0
             zustand["vy"] = 0.0
             zustand["spiegeln"] = False
             geaendert(0.0, 0.0, False)
-            return 0.0, 0.0, False
+            dialog.close()
+            abgeschlossen()
 
-        return zustand["vx"], zustand["vy"], zustand["spiegeln"]
+        button.accepted.connect(ok)
+        button.rejected.connect(abbrechen)
+        layout.addWidget(button)
+        dialog.resize(380, 400)
+
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+        return dialog
 
 
 class RcProfilImporter:
 
     GRUPPEN_NAME = "RC Profile"
-    GRUPPEN_NAME_PUNKTE = "RC Tachy-Punkte"
     PUNKT_LAYER_NAME = "Tachy-Punkte (Profil)"
 
     def __init__(self, iface=None):
         self.iface = iface
+        self.dialog = None
 
     def ausfuehren(self, img_files, csv_datei):
         punkte = self.csv_lesen(csv_datei)
@@ -247,7 +251,6 @@ class RcProfilImporter:
             crs = self.crs_fuer(img_file)
             if erste_crs is None:
                 erste_crs = crs
-                self.punkt_layer_erzeugen(punkte, crs, csv_datei)
                 self.profil_punkt_layer_erzeugen(
                     profil_punkte, crs
                 )
@@ -263,9 +266,7 @@ class RcProfilImporter:
         ):
             QgsProject.instance().setCrs(erste_crs)
 
-        if self.iface is not None and profil_layer:
-            self.iface.setActiveLayer(profil_layer[0])
-            self.iface.zoomToActiveLayer()
+        self.auf_profil_zoomen(profil_layer)
 
         final = {"vx": 0.0, "vy": 0.0, "spiegeln": False}
 
@@ -277,14 +278,42 @@ class RcProfilImporter:
                 profil_punkte, laenge, vx, vy, spiegeln, erste_crs
             )
 
-        if not ProfilNachjustageDialog.frage():
-            ProfilNachjustageDialog.nachjustieren(geaendert)
+        def abgeschlossen():
+            self.meldung_zeigen(
+                img_files, punkte, profil_punkte, laenge,
+                grundhoehe, stationierung, erste_crs,
+                erste_worldfile, final
+            )
 
-        self.meldung_zeigen(
-            img_files, punkte, profil_punkte, laenge,
-            grundhoehe, stationierung, erste_crs,
-            erste_worldfile, final
+        parent = None
+        if self.iface is not None:
+            parent = self.iface.mainWindow()
+        self.dialog = ProfilNachjustageDialog.nachjustieren(
+            geaendert, abgeschlossen, parent
         )
+
+    def auf_profil_zoomen(self, profil_layer):
+        if self.iface is None:
+            return
+        ausdehnung = None
+        for layer in profil_layer:
+            if ausdehnung is None:
+                ausdehnung = QgsRectangle(layer.extent())
+            else:
+                ausdehnung.combineWith(layer.extent())
+        for layer in QgsProject.instance().mapLayersByName(
+            self.PUNKT_LAYER_NAME
+        ):
+            if ausdehnung is None:
+                ausdehnung = QgsRectangle(layer.extent())
+            else:
+                ausdehnung.combineWith(layer.extent())
+        if ausdehnung is not None and not ausdehnung.isEmpty():
+            canvas = self.iface.mapCanvas()
+            canvas.setExtent(ausdehnung)
+            canvas.refresh()
+        if profil_layer:
+            self.iface.setActiveLayer(profil_layer[0])
 
     @staticmethod
     def worldfile_lesen(worldfile):
@@ -405,43 +434,6 @@ class RcProfilImporter:
             return projekt
         return RcOrthoImporter(self.iface).crs_fragen()
 
-    def punkt_layer_erzeugen(self, punkte, crs, csv_datei):
-        layer = QgsVectorLayer(
-            "Point?crs=" + crs.authid(),
-            "Tachy-Punkte ({})".format(
-                os.path.splitext(os.path.basename(csv_datei))[0]
-            ),
-            "memory"
-        )
-        provider = layer.dataProvider()
-        provider.addAttributes([
-            QgsField("P_Nr", QVariant.String),
-            QgsField("X", QVariant.Double),
-            QgsField("Y", QVariant.Double),
-            QgsField("Z", QVariant.Double)
-        ])
-        layer.updateFields()
-        for punkt in punkte:
-            feat = QgsFeature(layer.fields())
-            feat["P_Nr"] = punkt["nr"]
-            feat["X"] = punkt["x"]
-            feat["Y"] = punkt["y"]
-            feat["Z"] = punkt["z"]
-            feat.setGeometry(
-                QgsGeometry.fromPointXY(
-                    QgsPointXY(punkt["x"], punkt["y"])
-                )
-            )
-            provider.addFeature(feat)
-        layer.updateExtents()
-        root = QgsProject.instance().layerTreeRoot()
-        gruppe = root.findGroup(self.GRUPPEN_NAME_PUNKTE)
-        if gruppe is None:
-            gruppe = root.addGroup(self.GRUPPEN_NAME_PUNKTE)
-        QgsProject.instance().addMapLayer(layer, False)
-        gruppe.addLayer(layer)
-        return layer
-
     def profil_punkt_layer_erzeugen(self, profil_punkte, crs):
         layer = QgsVectorLayer(
             "Point?crs=" + crs.authid(),
@@ -487,6 +479,7 @@ class RcProfilImporter:
                 "Orthobild konnte nicht geoeffnet werden: " + img_file
             )
         hoehe_px = src.RasterYSize
+        breite_px = src.RasterXSize
 
         vrt_pfad = os.path.splitext(img_file)[0] + "_profil.vrt"
         if os.path.isfile(vrt_pfad):
@@ -551,15 +544,16 @@ class RcProfilImporter:
         zs = [p["z"] for p in punkte]
 
         msg = (
-            "RealityCapture Profil-Import fuer QGIS, Version 2.10\n\n"
+            "RealityCapture Profil-Import fuer QGIS, Version 2.11\n\n"
             "Orthobilder: {}\n".format(len(img_files))
             + "Tachy-Punkte: {}\n\n".format(len(punkte))
             + "Grundhoehe: {:.3f} m\n".format(grundhoehe)
             + "Stationierung links: {:.2f} m\n".format(stationierung)
             + "Punktkette: {:.2f} m\n\n".format(laenge)
             + "Diagnose:\n"
-            "Tachy UTM: X {:.2f} bis {:.2f}, Y {:.2f} bis {:.2f}\n".format(
-                min(xs), max(xs), min(ys), max(ys)
+            "Tachy UTM: X {:.2f} bis {:.2f}, Y {:.2f} bis {:.2f}, "
+            "Z {:.3f} bis {:.3f}\n".format(
+                min(xs), max(xs), min(ys), max(ys), min(zs), max(zs)
             )
         )
 
