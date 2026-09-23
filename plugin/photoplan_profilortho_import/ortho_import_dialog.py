@@ -47,14 +47,14 @@ class OrthoImportDialog:
     def initGui(self):
 
         self.aktion = QAction(
-            "Profil-Ortho-Import starten",
+            "Profil-Ortho-Import starten (PhoToPlan/Asbuilt)",
             self.iface.mainWindow()
         )
 
         self.aktion.triggered.connect(self.run)
 
         self.iface.addPluginToMenu(
-            "PhoToPlan Ortho-Import",
+            "Profil_Ortho_Import",
             self.aktion
         )
 
@@ -66,20 +66,35 @@ class OrthoImportDialog:
         self.aktion_rc.triggered.connect(self.run_rc)
 
         self.iface.addPluginToMenu(
-            "PhoToPlan Ortho-Import",
+            "Profil_Ortho_Import",
             self.aktion_rc
+        )
+
+        self.aktion_rc_profil = QAction(
+            "RealityCapture-Profil importieren (Tachy)",
+            self.iface.mainWindow()
+        )
+
+        self.aktion_rc_profil.triggered.connect(self.run_rc_profil)
+
+        self.iface.addPluginToMenu(
+            "Profil_Ortho_Import",
+            self.aktion_rc_profil
         )
 
     def unload(self):
 
-        for aktion in (self.aktion, self.aktion_rc):
+        for aktion in (
+            self.aktion, self.aktion_rc, self.aktion_rc_profil
+        ):
             if aktion:
                 self.iface.removePluginMenu(
-                    "PhoToPlan Ortho-Import",
+                    "Profil_Ortho_Import",
                     aktion
                 )
         self.aktion = None
         self.aktion_rc = None
+        self.aktion_rc_profil = None
 
     def run_rc(self):
         try:
@@ -93,13 +108,25 @@ class OrthoImportDialog:
                 str(fehler)
             )
 
+    def run_rc_profil(self):
+        try:
+            from .rc_profil_import import RcProfilImporter
+            importer = RcProfilImporter(self.iface)
+            importer.ausfuehren()
+        except Exception as fehler:
+            QMessageBox.critical(
+                None,
+                "RealityCapture Profil-Import",
+                str(fehler)
+            )
+
     def run(self):
         try:
             self.importieren()
         except Exception as fehler:
             QMessageBox.critical(
                 None,
-                "PhoToPlan Ortho-Import",
+                "Profil_Ortho_Import",
                 str(fehler)
             )
 
