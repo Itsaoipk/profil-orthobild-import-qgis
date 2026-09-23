@@ -194,6 +194,7 @@ class RcProfilImporter:
                 self.worldfile_lesen(worldfile)
             )
             breite_m = self.bildbreite(img_file, pixel_x)
+            box = self.rsortho_box_lesen(img_file)
             crs = self.crs_fuer(img_file)
             bilder.append({
                 "img_file": img_file,
@@ -202,13 +203,15 @@ class RcProfilImporter:
                 "origin_x": origin_x,
                 "origin_y": origin_y,
                 "breite_m": breite_m,
+                "box": box,
                 "crs": crs
             })
 
         erste = bilder[0]
-        auto, profil_punkte, anker_text = self.verankerung_bestimmen(
-            punkte, erste
+        modus, profil_punkte, anker_text, achse = (
+            self.verankerung_bestimmen(punkte, erste)
         )
+        auto = modus in ("box", "worldfile")
 
         grundhoehe_standard = min(p["z"] for p in punkte)
         tiefster = min(punkte, key=lambda p: p["z"])
@@ -234,7 +237,7 @@ class RcProfilImporter:
         if auto:
             layout.addWidget(QLabel(
                 "X-Platzierung: AUTOMATISCH exakt über die "
-                "Worldfile-UTM-Werte.\nStationierung 0 = linke "
+                "(rsortho-Box oder Worldfile).\nStationierung 0 = linke "
                 "Bildkante. Globaler Versatz meist 0:"
             ))
         else:
@@ -323,6 +326,39 @@ class RcProfilImporter:
 
     def verankerung_bestimmen(self, punkte, erste):
         dx, dy = self.achse_berechnen(punkte)
+        if dx < 0:
+            dx, dy = -dx, -dy
+
+        box = erste.get("box")
+        if box is not None:
+            mitte_x = sum(p["x"] for p in punkte) / len(punkte)
+            mitte_y = sum(p["y"] for p in punkte) / len(punkte)
+            box_abstand = math.hypot(
+                box["cx"] - mitte_x, box["cy"] - mitte_y
+            )
+            if box_abstand < 50.0:
+                profil_punkte = [
+                    {
+                        "nr": p["nr"],
+                        "stationierung": (
+                            (p["x"] - box["cx"]) * dx
+                            + (p["y"] - box["cy"]) * dy
+                            + box["w"] / 2
+                        ),
+                        "z": p["z"]
+                    }
+                    for p in punkte
+                ]
+                anker_text = (
+                    "AUTOMATISCH EXAKT (rsortho-Box): Die "
+                    "Rekonstruktions-Box aus der .rsortho passt zu "
+                    "den Tachy-Punkten (Abstand {abstand:.2f} m). "
+                    "Jeder Punkt wird per Projektion auf die "
+                    "Wandachse exakt platziert. Punkte "
+                    "seitenverkehrt: 'spiegeln' im Justierfenster."
+                ).format(abstand=box_abstand)
+                return "box", profil_punkte, anker_text, (dx, dy)
+
         if abs(dx) >= abs(dy):
             bild_x_min = erste["origin_x"]
             bild_x_max = erste["origin_x"] + erste["breite_m"]
@@ -341,26 +377,66 @@ class RcProfilImporter:
                     for p in punkte
                 ]
                 anker_text = (
-                    "AUTOMATISCH EXAKT: Worldfile-UTM und Tachy-Punkte "
-                    "passen zusammen. Jeder Punkt sitzt per Ostwert "
-                    "exakt an seiner Bildposition. Die Spiegelrichtung "
-                    "ergibt sich aus den Koordinaten - kein Raten."
+                    "AUTOMATISCH EXAKT (Worldfile): Worldfile-UTM und "
+                    "Tachy-Punkte passen zusammen. Jeder Punkt sitzt "
+                    "per Ostwert exakt an seiner Bildposition."
                 )
-                return True, profil_punkte, anker_text
+                return "worldfile", profil_punkte, anker_text, (dx, dy)
 
         profil_punkte = self.punkte_projizieren(punkte, False)
         abstand = self.worldfile_punktabstand(punkte, erste)
+        if abstand > 1000:
+            abstand_text = "{:.1f} km".format(abstand / 1000)
+        else:
+            abstand_text = "{:.2f} m".format(abstand)
         anker_text = (
-            "SCHAETZUNG (Punktkette): Worldfile und Tachy-Punkte "
-            "liegen {:.1f} km auseinander - sie stammen vermutlich "
-            "von verschiedenen RealityCapture-Exporten. Automatische "
-            "exakte Platzierung NICHT moeglich. Bitte dafuer sorgen, "
-            "dass Worldfile (.tfw) und Tachy-CSV zum selben Export "
-            "gehoeren, dann sitzt alles automatisch.".format(
-                abstand / 1000 if abstand > 1000 else abstand
-            )
+            "SCHAETZUNG (Punktkette): Weder die rsortho-Box noch "
+            "die Worldfile passen zu den Tachy-Punkten "
+            "(Worldfile-Abstand: {}). Automatische exakte "
+            "Platzierung NICHT moeglich - bitte mit dem Steuerkreuz "
+            "und 'spiegeln' nachjustieren.".format(abstand_text)
         )
-        return False, profil_punkte, anker_text
+        return "kette", profil_punkte, anker_text, (dx, dy)
+
+    @staticmethod
+    def rsortho_box_lesen(img_file):
+        import re
+
+        rsortho = RcOrthoImporter.rsortho_finden(img_file)
+        if rsortho is None:
+            return None
+        try:
+            with open(
+                rsortho, "r", encoding="utf-8", errors="ignore"
+            ) as f:
+                txt = f.read()
+        except OSError:
+            return None
+
+        centre = re.search(
+            r"<centre>\s*([-\d.eE+]+)\s+([-\d.eE+]+)"
+            r"\s+([-\d.eE+]+)\s*</centre>",
+            txt
+        )
+        whd = re.search(
+            r"<widthHeightDepth>\s*([-\d.eE+]+)\s+([-\d.eE+]+)"
+            r"\s+([-\d.eE+]+)\s*</widthHeightDepth>",
+            txt
+        )
+        if centre is None or whd is None:
+            return None
+
+        try:
+            cx = float(centre.group(1))
+            cy = float(centre.group(2))
+            w = float(whd.group(1))
+        except ValueError:
+            return None
+
+        if w <= 0:
+            return None
+        return {"cx": cx, "cy": cy, "w": w}
+
 
     @staticmethod
     def worldfile_punktabstand(punkte, erste):
@@ -642,7 +718,7 @@ class RcProfilImporter:
         stationen = [p["stationierung"] for p in profil_punkte]
 
         msg = (
-            "RealityCapture Profil-Import fuer QGIS, Version 2.12\n\n"
+            "RealityCapture Profil-Import fuer QGIS, Version 2.13\n\n"
             "Orthobilder: {}\n".format(len(bilder))
             + "Tachy-Punkte: {}\n\n".format(len(punkte))
             + "X-Verankerung:\n{}\n\n".format(anker_text)
@@ -665,6 +741,14 @@ class RcProfilImporter:
                 erste["origin_x"], erste["origin_y"], erste["breite_m"]
             )
         )
+        if erste.get("box") is not None:
+            msg += (
+                "rsortho-Box: Mitte X {:.2f}, Y {:.2f}, "
+                "Breite {:.3f} m\n".format(
+                    erste["box"]["cx"], erste["box"]["cy"],
+                    erste["box"]["w"]
+                )
+            )
 
         for bild in bilder:
             msg += "Bild: xmin = {:.2f} m ({})\n".format(
