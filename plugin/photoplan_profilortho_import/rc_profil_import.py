@@ -1,17 +1,18 @@
 import math
 import os
 
+from qgis.PyQt.QtCore import QVariant
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
-    QFileDialog,
     QLabel,
     QMessageBox,
     QVBoxLayout
 )
 from qgis.core import (
+    QgsCoordinateReferenceSystem,
     QgsFeature,
     QgsField,
     QgsGeometry,
@@ -19,8 +20,7 @@ from qgis.core import (
     QgsProject,
     QgsRasterLayer,
     QgsRasterTransparency,
-    QgsVectorLayer,
-    QVariant
+    QgsVectorLayer
 )
 
 from .rc_import import RcOrthoImporter
@@ -33,20 +33,8 @@ class RcProfilImporter:
 
     def __init__(self, iface=None):
         self.iface = iface
-        self.basis = RcOrthoImporter(iface)
 
-    def ausfuehren(self):
-        img_file = self.bild_waehlen()
-        worldfile = RcOrthoImporter.worldfile_finden(img_file)
-        if worldfile is None:
-            raise Exception(
-                "Keine Worldfile gefunden. Die Worldfile muss neben dem "
-                "Orthobild liegen und gleich heissen "
-                "(z. B. Ortho.tif + Ortho.tfw)."
-            )
-        pixel_x, pixel_y = self.worldfile_lesen(worldfile)
-
-        csv_datei = self.csv_waehlen(os.path.dirname(img_file))
+    def ausfuehren(self, img_files, csv_datei):
         punkte = self.csv_lesen(csv_datei)
         if not punkte:
             raise Exception(
@@ -54,104 +42,6 @@ class RcProfilImporter:
                 "(Erwartet: P_Nr,X,Y,Z)."
             )
 
-        grundhoehe, stationierung, spiegeln = self.parameter_fragen(
-            punkte, pixel_x, pixel_y
-        )
-
-        profil_punkte = self.punkte_projizieren(punkte, spiegeln)
-
-        crs = self.crs_fuer(img_file)
-
-        self.punkt_layer_erzeugen(punkte, crs, csv_datei)
-        self.profil_punkt_layer_erzeugen(profil_punkte, crs)
-        layer = self.profil_layer_erzeugen(
-            img_file, pixel_x, pixel_y, stationierung, grundhoehe, crs
-        )
-
-        if (
-            QgsProject.instance().crs().isValid() is False
-            or QgsProject.instance().crs().authid() != crs.authid()
-        ):
-            QgsProject.instance().setCrs(crs)
-
-        if self.iface is not None and layer is not None:
-            self.iface.setActiveLayer(layer)
-            self.iface.zoomToActiveLayer()
-
-        self.meldung_zeigen(
-            img_file, punkte, profil_punkte,
-            grundhoehe, stationierung, crs
-        )
-
-    def bild_waehlen(self):
-        img_file, _ = QFileDialog.getOpenFileName(
-            None,
-            "RealityCapture-Profilbild wählen",
-            "",
-            RcOrthoImporter.BILD_FILTER if hasattr(
-                RcOrthoImporter, "BILD_FILTER"
-            ) else "*.tif *.tiff *.png *.jpg *.jpeg *.bmp *.gif *.jp2 *.j2k"
-        )
-        if not img_file:
-            raise Exception("Kein Orthobild gewählt.")
-        return img_file
-
-    def csv_waehlen(self, startordner):
-        csv_datei, _ = QFileDialog.getOpenFileName(
-            None,
-            "Tachy-Punkte wählen (CSV)",
-            startordner,
-            "CSV (*.csv);;Text (*.txt);;Alle Dateien (*.*)"
-        )
-        if not csv_datei:
-            raise Exception("Keine CSV gewählt.")
-        return csv_datei
-
-    @staticmethod
-    def worldfile_lesen(worldfile):
-        with open(worldfile, "r", encoding="utf-8", errors="ignore") as f:
-            zahlen = []
-            for zeile in f:
-                zeile = zeile.strip()
-                if not zeile:
-                    continue
-                try:
-                    zahlen.append(float(zeile))
-                except ValueError:
-                    continue
-        if len(zahlen) < 6:
-            raise Exception(
-                "Worldfile ungueltig: weniger als 6 Zahlenwerte gefunden."
-            )
-        pixel_x = abs(zahlen[0])
-        pixel_y = abs(zahlen[3])
-        if pixel_x <= 0 or pixel_y <= 0:
-            raise Exception("Worldfile ungueltig: Pixelgroesse ist null.")
-        return pixel_x, pixel_y
-
-    @staticmethod
-    def csv_lesen(pfad):
-        punkte = []
-        with open(pfad, "r", encoding="utf-8", errors="ignore") as f:
-            for zeile in f:
-                teile = [t.strip() for t in zeile.strip().split(",")]
-                if len(teile) < 4:
-                    continue
-                try:
-                    x = float(teile[1])
-                    y = float(teile[2])
-                    z = float(teile[3])
-                except ValueError:
-                    continue
-                punkte.append({
-                    "nr": teile[0],
-                    "x": x,
-                    "y": y,
-                    "z": z
-                })
-        return punkte
-
-    def parameter_fragen(self, punkte, pixel_x, pixel_y):
         grundhoehe_standard = min(p["z"] for p in punkte)
         tiefster = min(punkte, key=lambda p: p["z"])
 
@@ -204,11 +94,92 @@ class RcProfilImporter:
         if dialog.exec_() != QDialog.Accepted:
             raise Exception("Vorgang abgebrochen")
 
-        return (
-            spin_grundhoehe.value(),
-            spin_stationierung.value(),
-            spiegeln.isChecked()
+        grundhoehe = spin_grundhoehe.value()
+        stationierung = spin_stationierung.value()
+        spiegeln = spiegeln.isChecked()
+
+        profil_punkte = self.punkte_projizieren(punkte, spiegeln)
+
+        erste_crs = None
+        profil_layer = []
+        for img_file in img_files:
+            worldfile = RcOrthoImporter.worldfile_finden(img_file)
+            if worldfile is None:
+                raise Exception(
+                    "Keine Worldfile gefunden für "
+                    + os.path.basename(img_file)
+                    + ". Die Worldfile muss neben dem Orthobild liegen "
+                    "und gleich heissen (z. B. Ortho.tif + Ortho.tfw)."
+                )
+            pixel_x, pixel_y = self.worldfile_lesen(worldfile)
+            crs = self.crs_fuer(img_file)
+            if erste_crs is None:
+                erste_crs = crs
+                self.punkt_layer_erzeugen(punkte, crs, csv_datei)
+                self.profil_punkt_layer_erzeugen(profil_punkte, crs)
+            profil_layer.append(self.profil_layer_erzeugen(
+                img_file, pixel_x, pixel_y,
+                stationierung, grundhoehe, crs
+            ))
+
+        if (
+            QgsProject.instance().crs().isValid() is False
+            or QgsProject.instance().crs().authid()
+            != erste_crs.authid()
+        ):
+            QgsProject.instance().setCrs(erste_crs)
+
+        if self.iface is not None and profil_layer:
+            self.iface.setActiveLayer(profil_layer[0])
+            self.iface.zoomToActiveLayer()
+
+        self.meldung_zeigen(
+            img_files, punkte, grundhoehe, stationierung, erste_crs
         )
+
+    @staticmethod
+    def worldfile_lesen(worldfile):
+        with open(worldfile, "r", encoding="utf-8", errors="ignore") as f:
+            zahlen = []
+            for zeile in f:
+                zeile = zeile.strip()
+                if not zeile:
+                    continue
+                try:
+                    zahlen.append(float(zeile))
+                except ValueError:
+                    continue
+        if len(zahlen) < 6:
+            raise Exception(
+                "Worldfile ungueltig: weniger als 6 Zahlenwerte gefunden."
+            )
+        pixel_x = abs(zahlen[0])
+        pixel_y = abs(zahlen[3])
+        if pixel_x <= 0 or pixel_y <= 0:
+            raise Exception("Worldfile ungueltig: Pixelgroesse ist null.")
+        return pixel_x, pixel_y
+
+    @staticmethod
+    def csv_lesen(pfad):
+        punkte = []
+        with open(pfad, "r", encoding="utf-8", errors="ignore") as f:
+            for zeile in f:
+                teile = [t.strip() for t in zeile.strip().split(",")]
+                if len(teile) < 4:
+                    continue
+                try:
+                    x = float(teile[1])
+                    y = float(teile[2])
+                    z = float(teile[3])
+                except ValueError:
+                    continue
+                punkte.append({
+                    "nr": teile[0],
+                    "x": x,
+                    "y": y,
+                    "z": z
+                })
+        return punkte
 
     @staticmethod
     def punkte_projizieren(punkte, spiegeln):
@@ -248,7 +219,6 @@ class RcProfilImporter:
         if rsortho:
             authid = RcOrthoImporter.epsg_aus_rsortho(rsortho)
             if authid:
-                from qgis.core import QgsCoordinateReferenceSystem
                 crs = QgsCoordinateReferenceSystem(authid)
                 if crs.isValid():
                     return crs
@@ -338,7 +308,6 @@ class RcProfilImporter:
             raise Exception(
                 "Orthobild konnte nicht geoeffnet werden: " + img_file
             )
-        breite_px = src.RasterXSize
         hoehe_px = src.RasterYSize
 
         vrt_pfad = os.path.splitext(img_file)[0] + "_profil.vrt"
@@ -396,12 +365,11 @@ class RcProfilImporter:
         return layer
 
     def meldung_zeigen(
-        self, img_file, punkte, profil_punkte,
-        grundhoehe, stationierung, crs
+        self, img_files, punkte, grundhoehe, stationierung, crs
     ):
         msg = (
-            "RealityCapture Profil-Import fuer QGIS, Version 2.8\n\n"
-            "Orthobild: {}\n".format(os.path.basename(img_file))
+            "RealityCapture Profil-Import fuer QGIS, Version 2.9\n\n"
+            "Orthobilder: {}\n".format(len(img_files))
             + "Tachy-Punkte: {}\n\n".format(len(punkte))
             + "Grundhoehe: {:.3f} m\n".format(grundhoehe)
             + "Stationierung links: {:.2f} m\n\n".format(stationierung)
