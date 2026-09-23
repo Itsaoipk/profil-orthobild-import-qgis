@@ -97,9 +97,11 @@ class OrthoImportDialog:
 
             csv_datei, _ = QFileDialog.getOpenFileName(
                 None,
-                "Tachy-Punkte wählen (CSV) - Abbrechen für Flächen-Modus",
+                "Tachy-Punkte waehlen (CSV oder Shapefile) - "
+                "Abbrechen fuer Flaechen-Modus",
                 os.path.dirname(img_files[0]),
-                "CSV (*.csv);;Text (*.txt);;Alle Dateien (*.*)"
+                "Punkte (*.csv *.txt *.shp);;CSV (*.csv);;"
+                "Shapefile (*.shp);;Text (*.txt);;Alle Dateien (*.*)"
             )
 
             if csv_datei:
