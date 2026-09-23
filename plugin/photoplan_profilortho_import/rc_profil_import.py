@@ -302,10 +302,18 @@ class RcProfilImporter:
             raise Exception(
                 "Worldfile ungueltig: weniger als 6 Zahlenwerte gefunden."
             )
-        pixel_x = abs(zahlen[0])
-        pixel_y = abs(zahlen[3])
+        a, b, c, d = zahlen[0], zahlen[1], zahlen[2], zahlen[3]
+        pixel_x = math.hypot(a, b)
+        pixel_y = math.hypot(c, d)
         if pixel_x <= 0 or pixel_y <= 0:
             raise Exception("Worldfile ungueltig: Pixelgroesse ist null.")
+        if abs(b) > 1e-12 or abs(c) > 1e-12:
+            raise Exception(
+                "Die Worldfile enthaelt eine Rotation "
+                "(Zeile 2/3 sind nicht null). RC-Profilbilder "
+                "sind achsparallel – bitte pruefen, ob Worldfile "
+                "und Orthobild zusammenpassen."
+            )
         return pixel_x, pixel_y, zahlen[4], zahlen[5]
 
     @staticmethod
