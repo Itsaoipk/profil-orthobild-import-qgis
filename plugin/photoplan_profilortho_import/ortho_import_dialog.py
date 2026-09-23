@@ -70,9 +70,23 @@ class OrthoImportDialog:
             self.aktion_rc
         )
 
+        self.aktion_rc_profil = QAction(
+            "RealityCapture-Profil importieren (Tachy)",
+            self.iface.mainWindow()
+        )
+
+        self.aktion_rc_profil.triggered.connect(self.run_rc_profil)
+
+        self.iface.addPluginToMenu(
+            "Profil_Ortho_Import",
+            self.aktion_rc_profil
+        )
+
     def unload(self):
 
-        for aktion in (self.aktion, self.aktion_rc):
+        for aktion in (
+            self.aktion, self.aktion_rc, self.aktion_rc_profil
+        ):
             if aktion:
                 self.iface.removePluginMenu(
                     "Profil_Ortho_Import",
@@ -80,6 +94,7 @@ class OrthoImportDialog:
                 )
         self.aktion = None
         self.aktion_rc = None
+        self.aktion_rc_profil = None
 
     def run_rc(self):
         try:
@@ -90,6 +105,18 @@ class OrthoImportDialog:
             QMessageBox.critical(
                 None,
                 "RealityCapture Ortho-Import",
+                str(fehler)
+            )
+
+    def run_rc_profil(self):
+        try:
+            from .rc_profil_import import RcProfilImporter
+            importer = RcProfilImporter(self.iface)
+            importer.ausfuehren()
+        except Exception as fehler:
+            QMessageBox.critical(
+                None,
+                "RealityCapture Profil-Import",
                 str(fehler)
             )
 
