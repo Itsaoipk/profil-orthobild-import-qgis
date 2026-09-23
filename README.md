@@ -71,3 +71,16 @@ Verbesserungen laufen über diesen Arbeitsablauf:
 - **v2.4 (Plugin)** – JPG/JPEG-Support: Dateifilter erweitert, Worldfile .jgw für JPG-Bilder (Plugin und Konsolen-Skript)
 - **v2.3 (Plugin)** – Menüeintrag-Fix (initGui erzeugt jetzt den Eintrag „Profil-Ortho-Import starten“), Umbenennung in „PhoToPlan Profil-Ortho-Import“ zur Abgrenzung vom geplanten Flächen-Orthofoto-Import (Archäologie)
 - **v2.6 (Plugin)** – RealityCapture-Import: zweiter Menüeintrag „RealityCapture-Orthobilder importieren" für den neuen Grabungs-Workflow. Das Plugin liest das CRS automatisch aus der .rsortho-Datei (z. B. epsg:25832 – ETRS89/UTM 32N), sucht die Worldfile selbst (.tif/.tfw, .jpg/.jgw, .png/.pgw, .bmp/.bpw, .gif/.jp2/.gfw) und unterstützt Mehrfachauswahl. Alle Bilder landen in einer Layergruppe „RealityCapture Orthobilder", weiß wird transparent. Fallback: gemerktes CRS bzw. EPSG:25832 als Standard.
+
+## Struktur: Profil_Ortho_Import (ab v2.7)
+
+```
+                    ┌── AutoCAD/Asbuilt (PhoToPlan, PPB/PRK)
+                    │
+Profil_Ortho_Import ┤
+                    │
+                    └── RealityCapture (.rsortho + Worldfile)
+```
+
+- **Zweig 1 – AutoCAD/Asbuilt:** Menüeintrag „Profil-Ortho-Import starten (PhoToPlan/Asbuilt)". Worldfile wird aus der PPB berechnet; X = laufende Meter (Stationierung), Y = absolute Höhe (z aus dem BKS). Optional Passpunkte aus PRK.
+- **Zweig 2 – RealityCapture:** Menüeintrag „RealityCapture-Orthobilder importieren". Worldfile und CRS (.rsortho) werden automatisch erkannt. Für senkrechte Profile folgt der Profil-Modus (X = Stationierung, Y = Höhe aus Tachy-Punkten).

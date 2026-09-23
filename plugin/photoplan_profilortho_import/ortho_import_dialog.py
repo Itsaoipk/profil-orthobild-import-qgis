@@ -47,14 +47,14 @@ class OrthoImportDialog:
     def initGui(self):
 
         self.aktion = QAction(
-            "Profil-Ortho-Import starten",
+            "Profil-Ortho-Import starten (PhoToPlan/Asbuilt)",
             self.iface.mainWindow()
         )
 
         self.aktion.triggered.connect(self.run)
 
         self.iface.addPluginToMenu(
-            "PhoToPlan Ortho-Import",
+            "Profil_Ortho_Import",
             self.aktion
         )
 
@@ -66,7 +66,7 @@ class OrthoImportDialog:
         self.aktion_rc.triggered.connect(self.run_rc)
 
         self.iface.addPluginToMenu(
-            "PhoToPlan Ortho-Import",
+            "Profil_Ortho_Import",
             self.aktion_rc
         )
 
@@ -75,7 +75,7 @@ class OrthoImportDialog:
         for aktion in (self.aktion, self.aktion_rc):
             if aktion:
                 self.iface.removePluginMenu(
-                    "PhoToPlan Ortho-Import",
+                    "Profil_Ortho_Import",
                     aktion
                 )
         self.aktion = None
@@ -99,7 +99,7 @@ class OrthoImportDialog:
         except Exception as fehler:
             QMessageBox.critical(
                 None,
-                "PhoToPlan Ortho-Import",
+                "Profil_Ortho_Import",
                 str(fehler)
             )
 
