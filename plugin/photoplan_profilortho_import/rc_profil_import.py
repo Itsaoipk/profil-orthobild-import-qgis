@@ -405,14 +405,14 @@ class RcProfilImporter:
             if ausdehnung is None:
                 ausdehnung = QgsRectangle(layer.extent())
             else:
-                ausdehnung.combineWith(layer.extent())
+                ausdehnung.combineExtentWith(layer.extent())
         for layer in QgsProject.instance().mapLayersByName(
             self.PUNKT_LAYER_NAME
         ):
             if ausdehnung is None:
                 ausdehnung = QgsRectangle(layer.extent())
             else:
-                ausdehnung.combineWith(layer.extent())
+                ausdehnung.combineExtentWith(layer.extent())
         if ausdehnung is not None and not ausdehnung.isEmpty():
             canvas = self.iface.mapCanvas()
             canvas.setExtent(ausdehnung)
