@@ -216,16 +216,23 @@ class RcProfilImporter:
             raise Exception(
                 "Das Shapefile konnte nicht geoeffnet werden: " + pfad
             )
+        feld_namen = layer.fields().names()
         feld_z = None
+        for kandidat in ("Z", "z_wert", "oHoehe", "eHoehe"):
+            for name in feld_namen:
+                if name.lower() == kandidat.lower():
+                    feld_z = name
+                    break
+            if feld_z is not None:
+                break
         feld_nr = None
-        for name in layer.fields().names():
+        for name in feld_namen:
             klein = name.lower()
-            if klein in ("z", "z_wert", "ohoehe", "ehoehe") and feld_z is None:
-                feld_z = name
-            if feld_nr is None and klein in (
+            if klein in (
                 "punkt_id", "p_nr", "punktnummer", "id", "point_no"
             ):
                 feld_nr = name
+                break
         if feld_z is None:
             raise Exception(
                 "Im Shapefile wurde kein Hoehenfeld gefunden "
