@@ -3,63 +3,71 @@
 > Diese Datei sichert den Stand und die offenen Punkte über Sitzungsgrenzen hinweg.
 > Falls eine Sitzung abbricht ("Session expired"): Diese Datei lesen und weitermachen.
 
-## Stand (Stand: nach PR #15, v2.13 im main)
+## Stand (Stand: v2.19 im PR, Anker-Modus)
 
 ### Repo 1: asbuilt-orthobild-import-qgis (dieses Repo)
-Plugin `Profil_Ortho_Import` (Ordnername bleibt `photoplan_profilortho_import`), Version **2.13**.
 
-Struktur:
-```
-                    ┌── AutoCAD/Asbuilt (PhoToPlan, PPB/PRK)
-                    │
-Profil_Ortho_Import ┤
-                    │
-                    └── RealityCapture (.rsortho + Worldfile)
-```
+Plugin `Profil_Ortho_Import` (Ordnername bleibt `photoplan_profilortho_import`), Version **2.19**.
 
-- **Zweig 1 – PhoToPlan/Asbuilt**: PPB → Worldfile, X = Stationierung, Y = Höhe (z aus BKS), PRK-Passpunkte optional. Stabil seit v2.5.
-- **Zweig 2 – RealityCapture**: Zwei Modi:
-  - **Flächen-Modus**: RC-Bild wählen, bei CSV-Abfrage *Abbrechen* → Import mit UTM-Koordinaten (EPSG aus .rsortho, Fallback 25832).
-  - **Profil-Modus (Tachy)**: RC-Bild(er) + Tachy-CSV (`P_Nr,X,Y,Z`, EPSG:25832) → VRT mit X = Stationierung ab 0, Y = mNHN. Grundhöhe = tiefster Tachy-Punkt (überschreibbar).
+**v2.19 = kompletter Umbau auf den Anker-Modus:**
 
-### Verankerungs-Kaskade im RC-Profil-Modus (v2.13)
-1. **rsortho-Rekonstruktions-Box** (primär): Mittelpunkt `centre` + Breite `widthHeightDepth` aus der .rsortho. Plausibilität: Box-Mitte < 50 m von Tachy-Punkten. Bei Nutzerdaten: Box 0,21 m von den Punkten, Worldfile 23,2 km daneben (Export-Mix!) → Box ist Gold, Worldfile Schrott.
-2. **Worldfile-UTM** (wie v2.12): Wenn Worldfile und CSV zusammenpassen → exakte X-Platzierung per Ostwert.
-3. **Punktketten-Schätzung** (Fallback): mit km-Warnung + Steuerkreuz-Live-Nachjustage (◀▲▼▶, 1 Klick = 1 cm, nicht-modal).
+- **Anker-Modus statt automatischer Verankerung**: Nach dem Bild-Import klickt der Nutzer 2-4 Passpunkte (`_PP_` im Namen) direkt im Orthobild an (MapTool + Combo-Box "welcher PP ist dran"). Das Plugin berechnet daraus eine Ähnlichkeits-Transformation (Rotation + Maßstab + Verschiebung, kleinste Quadrate über zentrierte Koordinaten) und richtet ALLE Vermessungspunkte danach aus. Anker-Restfehler (RMS) wird als Plausibilitätsprüfung angezeigt (Warnung > 2 cm, nach profileAAR-Vorbild). Fit verifiziert: exakt bis 1e-15 m bei Idealklicks, 2.6 mm max. Abweichung bei 2-mm-Klickrauschen über alle 62 Punkte.
+- **Spiegelung**: bewusst NICHT automatisiert – Häkchen im Justierfenster (deterministisch). Bei ≥3 Ankerpunkten unnötig, bei 2 der Notbehelf.
+- **Layer-Trennung (Nutzerwunsch)**: `_PP_`-Punkte → Layer **"Passpunkte"**, alle übrigen (GR-Ränder, Stratigraphie, Befunde) → Layer **"Aufmaß Profil"**. Beide via `insertChildNode(0, ...)` immer über dem Orthobild.
+- **Bereinigt entfernt**: Die gescheiterte rsortho-Box-/Worldfile-Verankerung (v2.12–v2.18-Kaskade) – vom Anker-Modus abgelöst. Der PhoToPlan/AutoCAD-Zweig (PPB/PRK) bleibt als eigener Menüeintrag vollständig erhalten (Nutzerwunsch, nach zwischenzeitlicher irrtümlicher Entfernung wiederhergestellt).
+- **Guard gegen Derivate**: Höhenfeld-Wert > 100000 (sieht nach Rechts/Hoch aus) → Import bricht mit klarer Meldung ab (Schutz vor `*_mod`-Datensätzen, deren z-Feld den Hochwert enthält).
 
-Jeder Tachy-Punkt wird auf die PCA-Hauptachse der Punktkette projiziert. Stationierung 0 = linke Bildkante. Nachjustage-Steuerkreuz nach dem Import (muss man ggf. nutzen für Y, da Grundhöhe = tiefster Punkt eine Annahme ist).
+### Warum der Anker-Modus? (Forensik mit den Testdaten im Repo)
+
+Die automatische Verankerung scheiterte aus zwei physischen Gründen (mit `2026_0391_SFModel_Pr5_AB_Ortho_projection_4.tiff` + `Profil_5_AB.shp` gemessen):
+
+1. **Die RC-Box ist nicht in der Wandebene**: Bild-Oberkante +3.45° vs. vermessen −0.76°, Bild-Unterkante +1.08° vs. +1.38° (Unterkante passt, Oberkante kippt auseinander → perspektivische Verzerrung der Orthoprojektion auf die schief stehende Reconstruction Region). Maßstab ~3 % kürzer (Bildband 1.601 m vs. Vermessung 1.653 m). RC-seitiger Fix: Box an der Wandebene ausrichten (mit 4 Passpunkten) vor dem Export.
+2. **Die CSV im Repo ist ein Derivat**: `Profil_5_AB_PP.csv` == Felder `neues x`/`neues y` aus `Profil_5_AB_mod` (um ~112° gedreht, Azimut 268° statt 156°). **Für Tests IMMER `Profil_5_AB.shp` nehmen, nie CSV/`_mod`!**
+
+### Workflow v2.19 (Test-Schritte)
+
+1. Plugin-Ordner ersetzen → QGIS-Neustart → Version 2.19 im Manager prüfen
+2. Menü "Profil_Ortho_Import" → "RealityCapture-Orthobilder importieren" → Orthobild → `Profil_5_AB.shp`
+3. Grundhöhe bestätigen (tiefster Punkt) → OK
+4. **Anker-Fenster**: PP aus Combo wählen → im Bild auf die Marke klicken → nächster PP … → "Fertig (min. 2 Klicks)"
+5. Justierfenster: Feinjustage (1-cm-Schritte, Spiegel-Häkchen falls nötig) → OK
+6. Abschlussmeldung: Rotation/Maßstab/RMS prüfen (RMS > 2 cm = Klicks prüfen)
+
+## Wichtige Nutzerdaten (Referenz-Beispiel, im Repo)
+
+- `Profil_5_AB.shp`: 62 Punkte (27 GR-Randpunkte, 7 PP, 28 Stratigraphie), UTM 32N, Z-Feld echt
+- `2026_0391_SFModel_Pr5_AB_Ortho_projection_4.tiff/.tfw/.rsortho`: Ortho 4578×2085 px, 0.43 mm/px; Worldfile 23 km daneben (Export-Mix), Box-Mitte passt zu den Punkten
+- CRS: EPSG:25832
 
 ### Repo 2: profil-koordinatenraster-qgis
+
 Plugin `ProfilKoordinatensystem`, Version **2.1.2** (main, alles gemergt).
-- Ablauf: Orthobilder anhaken → Raster automatisch auf sichtbarer Ausdehnung (Weißrand via GDAL, Geo-Mapping über QGIS-Layer-Ausdehnung!) → "Passt so?" → Live-Nachjustage mit Steuerkreuz + xmin/xmax/ymin/ymax-Felder (1-cm-Schritte).
+- Ablauf: Orthobilder anhaken → Raster automatisch auf sichtbarer Ausdehnung (Weißrand via GDAL, Geo-Mapping über QGIS-Layer-Ausdehnung!) → Bestätigungsdialog mit roter Live-Vorschau (1-cm-Schritte).
 - Wichtige Lehre: BMP hat keine Georeferenz im Dateikörper, GDAL kennt die .bpw nicht → Koordinaten immer aus QGIS-Layer-Ausdehnung mappen.
 
-## Wichtige Nutzerdaten (Referenz-Beispiel)
-- Tachy-CSV: `P_Nr,X,Y,Z`, z. B. `PR_5_PP_21,476934.939,5474883.940,110.287` (7 Punkte, Profil PR_5)
-- .rsortho: `centre 476934.19 5474883.94`, `widthHeightDepth 2.326 1.434 2.603`, CRS `epsg:25832`
-- Worldfile des Beispiel-Datensatzes: Ursprung `453842.43/5476847.05` – **Export-Mix**, 23,2 km weg
-- RC rendert achsparallel (Worldfile-Zeilen 2/3 = 0); Asbuilt-BKS hatte dagegen eine Drehung (Achs-Normalisierung nötig)
+## Geplante / offene Themen
 
-## Geplante / offene Themen (Reihenfolge nach Nutzer-Priorität, soweit bekannt)
-1. **v2.13 testen**: Gleicher Datensatz (`2026_0391_SFModel_Pr5_AB_Ortho_projection_1.tiff` + CSV) → Erwartung: "AUTOMATISCH EXAKT (rsortho-Box)" im Report, Passpunkte sitzen ohne X-Justage. Y ggf. wenige cm justieren (Grundhöhen-Annahme).
-2. **Box-Orientierung (yawPitchRoll)**: Nutzer-Box ist ~13,8° gedreht; v2.13 projiziert auf die Punkte-Achse, nicht der Box-Orientierung. Falls Bild/Punkte verdreht erscheinen → hier ansetzen.
-3. **Flächen-Orthofoto-Import** (`photoplan_flaechenortho_import`, Archäologie-Grabungsfläche): wartet auf Beispieldaten des Nutzers.
-4. **Flächen-Koordinatenraster**: Architektur vorbereitet (RasterZeichner-Muster), Zukunftsmusik.
-5. **Batch-Import mehrerer Profile aus einer CSV**: Punktnummern kodieren Profil (`PR_5_PP_21` → Profil 5), lässt sich aus dem Namen parsen (profileAAR bräuchte dafür ein eigenes Feld).
-6. Kleinkram: Toolbar-Flackern beim Live-Neuzeichnen (Layer unsichtbar statt löschen), README_PLUGIN.md im Raster-Repo noch v1.1-Workflow, EPSG:31467-Verifikation (Alt-Workflow).
-
-## Inspirations-Quelle (wissenschaftlich zitierbar)
-- **profileAAR** (ISAAKiel, Mennenga/Schmütz/Rinne 2023, DOI 10.5281/zenodo.8228250): transformiert Profil-Passpunkte für die Entzerrung archäologischer Profilbilder. Davon übernommen/gelernt: PCA-/Regressions-Hauptachse, z → Profil-Y, Plausibilitätsprüfung (Abstände vor/nach Transformation), Blickrichtung (N/O/S/W) statt Spiegel-Häkchen. Unser Plugin geht darüber hinaus: platziert auch das RC-Bild automatisch (VRT), CRS aus .rsortho, keine Bildkopie.
+1. **v2.19 testen** (Anker-Modus) mit `Profil_5_AB.shp` – Erwartung: Punkte sitzen nach 2-4 Klicks exakt, RMS < 1 cm.
+2. **RC-seitig**: Reconstruction Region an der Wandebene ausrichten (mit 4 Passpunkten), dann reduziert sich der Anker-Restfehler weiter.
+3. **Flächen-Orthofoto-Import** (`photoplan_flaechenortho_import`): wartet auf Beispieldaten des Nutzers.
+4. **Batch-Import mehrerer Profile**: Punktnummern kodieren Profil (`PR_5_PP_21` → Profil 5), aus dem Namen parsbar (profileAAR bräuchte ein eigenes Feld).
 
 ## Gelernte Lektionen (nicht wiederholen!)
+
 1. **QVariant** kommt aus `qgis.PyQt.QtCore`, nicht `qgis.core`.
 2. **QgsRectangle**: `combineExtentWith`, nicht `combineWith` (QGIS-3-API).
-3. Beim Aufräumen Methoden löschen → immer **AST-Check** (`self.*`-Aufrufe müssen definiert sein), py_compile reicht nicht.
+3. Beim Aufräumen Methoden löschen → immer **AST-Check** (`self.*`-Aufrufe müssen definiert sein; False Positives: geerbte Methoden wie `toMapCoordinates`, Instanz-Attribute), py_compile reicht nicht.
 4. **BMP/Worldfile**: GDAL kennt Worldfiles nicht → Koordinaten aus QGIS-Layer-Ausdehnung.
-5. RC-Worldfile prüfen: Ursprung muss bei den Tachy-Punkten liegen, sonst Export-Mix (Kaskade greift dann auf rsortho-Box/Punktkette zurück).
-6. Timing-Problem: Nutzer merged manchmal PRs, bevor letzte Fix-Commits gepusht sind → Commit-Anzahl im PR nennen und Folge-PRs einplanen.
+5. **Ähnlichkeits-Fit**: Rotations-/Skalensummen Müssen mit zentrierten Koordinaten gerechnet werden – sonst verfälscht die Translation das Ergebnis (war in v2.19-Entwicklung ein Bug, von Tests gefunden).
+6. **Transformierte Derivate erkennen**: CSV kann bereits einmal transformiert sein (`*_mod`) – dann steht im z-Feld ein Hochwert. Guard: > 100000 = Abbruch mit Meldung.
+7. Timing-Problem: Nutzer merged manchmal PRs, bevor letzte Fix-Commits gepusht sind → Commit-Anzahl im PR nennen und Folge-PRs einplanen.
 
 ## Workflow mit dem Nutzer
-- Nutzer testet auf echtem QGIS (Windows, QGIS 3.4x LTR) mit echten Grabungsdaten, merged PRs selbst ("macht wie immer nur du 😉").
+
+- Nutzer testet auf echtem QGIS (Windows, QGIS 3.4x LTR) mit echten Grabungsdaten, merged PRs selbst.
 - Installation: PR mergen → Code → Download ZIP → Ordner `plugin/photoplan_profilortho_import` ins QGIS-Plugin-Verzeichnis ersetzen → QGIS-Neustart → Version im Plugin-Manager prüfen.
-- Nutzer ist Archäologe, kein Programmierer – Erklärungen konkret und ohne Jargon; sein Praxiswissen (z. B. "hat das was mit BMP zu tun?") war mehrfach der entscheidende Hinweis.
+- Nutzer ist Archäologe, kein Programmierer – Erklärungen konkret und ohne Jargon; sein Praxiswissen ("hat das was mit BMP zu tun?", "Reconstruction Region war verdreht") war mehrfach der entscheidende Hinweis.
+
+## Inspirations-Quelle (wissenschaftlich zitierbar)
+
+- **profileAAR** (ISAAKiel, Mennenga/Schmütz/Rinne 2023, DOI 10.5281/zenodo.8228250): transformiert Profil-Passpunkte für die Entzerrung archäologischer Profilbilder. Davon übernommen: Plausibilitätsprüfung (Restfehler vor/nach Transformation), Hauptachsen-Projektion. Unser Anker-Modus geht darüber hinaus: Nutzer-Klicks im Bild definieren die Wahrheit, Bild selbst wird per VRT platziert (keine Bildkopie).

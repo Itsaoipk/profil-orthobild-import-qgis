@@ -1,19 +1,16 @@
 # asbuilt-orthobild-import-qgis
 
-Import von PhoToPlan-Orthobildern (Autodesk As-Built / PhoToPlan) nach QGIS.
-
-Das Skript liest die Georeferenzierung aus der PhoToPlan-Projektdatei (`.ppb`),
-erzeugt ein Worldfile (`.tfw`/`.pgw`) für das Orthobild, lädt das Bild als
-georeferenzierten Rasterlayer in QGIS und importiert optional die Passpunkte
-aus der Protokolldatei (`.prk`) als Punktlayer.
+QGIS-Plugin **Profil_Ortho_Import** mit zwei Zweigen: Import von RealityCapture-
+Orthobildern als senkrechte Profile (X = Stationierung, Y = Höhe) inklusive
+Vermessungspunkten **und** der PhoToPlan/AutoCAD-Import (PPB/PRK).
 
 ## Inhalt
 
 | Pfad | Beschreibung |
 |------|--------------|
-| `v1/` | Alte Version 1.1 als stabile Referenz (nur Archiv, nicht weiterentwickelt) |
-| `v2/` | **PhoToPlan_OrthoImporter_QGIS.py** – Skript für die Python-Konsole (Version 2.1) |
-| `plugin/` | **QGIS-Plugin „PhoToPlan Profil-Ortho-Import“** (Version 2.3) – Installation siehe `plugin/README_PLUGIN.md` |
+| `v1/`, `v2/` | Alte PhoToPlan-Skripte (Archiv, nicht weiterentwickelt) |
+| `plugin/` | **QGIS-Plugin „Profil_Ortho_Import“** (Version 2.19) – Installation siehe `plugin/README_PLUGIN.md` |
+| Testdaten | Beispiel-Datensatz Profil 5 AB (RC-Ortho + Vermessungs-Shapefile) für Tests |
 
 ## Voraussetzungen
 
@@ -72,18 +69,16 @@ Verbesserungen laufen über diesen Arbeitsablauf:
 - **v2.3 (Plugin)** – Menüeintrag-Fix (initGui erzeugt jetzt den Eintrag „Profil-Ortho-Import starten“), Umbenennung in „PhoToPlan Profil-Ortho-Import“ zur Abgrenzung vom geplanten Flächen-Orthofoto-Import (Archäologie)
 - **v2.6 (Plugin)** – RealityCapture-Import: zweiter Menüeintrag „RealityCapture-Orthobilder importieren" für den neuen Grabungs-Workflow. Das Plugin liest das CRS automatisch aus der .rsortho-Datei (z. B. epsg:25832 – ETRS89/UTM 32N), sucht die Worldfile selbst (.tif/.tfw, .jpg/.jgw, .png/.pgw, .bmp/.bpw, .gif/.jp2/.gfw) und unterstützt Mehrfachauswahl. Alle Bilder landen in einer Layergruppe „RealityCapture Orthobilder", weiß wird transparent. Fallback: gemerktes CRS bzw. EPSG:25832 als Standard.
 
-## Struktur: Profil_Ortho_Import (ab v2.7)
+## Struktur: Profil_Ortho_Import (ab v2.19)
 
 ```
-                    ┌── AutoCAD/Asbuilt (PhoToPlan, PPB/PRK)
-                    │
-Profil_Ortho_Import ┤
-                    │
-                    └── RealityCapture (.rsortho + Worldfile)
+Profil_Ortho_Import
+├─ PhoToPlan/Asbuilt (PPB/PRK)
+└─ RealityCapture (.rsortho + Worldfile + Vermessung)
 ```
 
-- **Zweig 1 – AutoCAD/Asbuilt:** Menüeintrag „Profil-Ortho-Import starten (PhoToPlan/Asbuilt)". Worldfile wird aus der PPB berechnet; X = laufende Meter (Stationierung), Y = absolute Höhe (z aus dem BKS). Optional Passpunkte aus PRK.
-- **Zweig 2 – RealityCapture:** Menüeintrag „RealityCapture-Orthobilder importieren". Worldfile und CRS (.rsortho) werden automatisch erkannt. Für senkrechte Profile folgt der Profil-Modus (X = Stationierung, Y = Höhe aus Tachy-Punkten).
+- **PhoToPlan/Asbuilt:** Menueeintrag "Profil-Ortho-Import starten (PhoToPlan/Asbuilt)". Import mit automatischer Georeferenzierung aus der PPB-Datei, optionalem Passpunkt-Import aus der PRK, CRS-Auswahl mit Merkfunktion (voreingestellt EPSG:31467 / GK Zone 3).
+- **RealityCapture:** Menueeintrag "RealityCapture-Orthobilder importieren". Worldfile und CRS (.rsortho) werden automatisch erkannt. Mit Punktquelle (CSV/Shapefile) folgt der Profil-Modus mit Anker-Ausrichtung, ohne Punktquelle der Flaechen-Modus (UTM-Koordinaten).
 
 - **v2.8 (Plugin)** – RealityCapture-**Profil-Modus**: dritter Menüeintrag „RealityCapture-Profil importieren (Tachy)". Senkrechte RC-Orthobilder werden als echte Profile gelegt: X = laufende Meter (Stationierung ab 0), Y = absolute Höhe (mNHN). Die Tachy-CSV (Format `P_Nr,X,Y,Z`) wird automatisch in einen Punkt-Layer importiert, die Grundhöhe daraus abgeleitet (tiefster Punkt, im Dialog überschreibbar), und die Punktlage wird per Hauptachsen-Projektion auf die Profil-Achse projiziert (Häkchen zum Spiegeln). Das Profil entsteht als GDAL-VRT neben dem Original – keine Bildkopie, die RC-Worldfile bleibt unangetastet. Danach läuft das Koordinatenraster-Plugin wie gewohnt darüber.
 
@@ -100,3 +95,4 @@ Profil_Ortho_Import ┤
 - **v2.16 (Plugin)** – RC-Profil-Modus: **Punkt-Layer bleibt zuverlaessig ueber dem Orthobild**. v2.14 hatte die Erzeugungsreihenfolge getauscht, aber der Punkt-Layer wird bei jeder Pfeiltasten-Betaetigung (Live-Nachjustage) neu erzeugt und landete dabei immer wieder UNTER dem Bild im Layerstack - manuelle Justage war so kaum moeglich. v2.16 haengt den Punkt-Layer bei jeder Erzeugung mit insertChildNode(0, ...) an Position 1 der Layergruppe ein: Er bleibt jetzt permanent oben, egal wie oft die Punkte live neu gezeichnet werden.
 - **v2.17 (Plugin)** – RC-Profil-Modus: **Shapefile-Support + Vollvermessung als Punktquelle**. Neben der CSV akzeptiert das Plugin jetzt direkt das vermessene Shapefile der Grabung (Punkt-Layer mit Z/eHoehe-Attribut, z. B. aus der Tachy-Software): Die Original-UTM-Geometrie wird gelesen (keine vorverdrehten CSV-Koordinaten mehr noetig). Alle vermessenen Punkte landen auf dem Profilbild, aufgeteilt in zwei Layer nach Nutzerwunsch: **"Einmessung (Profil)"** (alle Punkte ohne _PP_ im Namen: Profilumriss, Stratigraphie, Befunde - als Ausgraeber erkennt man am Bildkontext, was was ist) und **"Passpunkte (Profil)"** (Punkte mit _PP_ im Namen). Die Grundhoehe wird jetzt aus ALLEN Punkten bestimmt (tiefster vermessener Punkt = Profilboden statt tiefster Passpunkt) - der Y-Versatz schrumpft damit auf den echten Bildrand-Rest. Dateiauswahl im RC-Dialog nimmt .shp und .csv entgegen.
 - **v2.18 (Plugin)** – RC-Profil-Modus: **Hoehenfeld-Prioritaet im Shapefile gefixt**. v2.17 erkannte als Hoehenfeld das erste passende Attribut - bei Grabungs-Shapefiles mit mehreren Hoehenspalten (eHoehe = Konstante/Kennung, oHoehe = echte Hoehe, Z = echte Hoehe) traf das eHoehe: Alle Punkte lagen auf 1.000 m Hoehe als "Perlenschnur" unter dem Profilbild. v2.18 waehlt mit klarer Prioritaet: Z / z_wert -> oHoehe -> eHoehe (letzter Fallback). Zusaetzlich liest die Abschlussmeldung die Plugin-Version jetzt aus der metadata.txt (die Angabe war versehentlich hardkodiert und zeigte "2.14").
+- **v2.19 (Plugin)** – RC-Profil-Modus: **Anker-Modus – die Punkte folgen deinen Klicks**. Die automatische Verankerung (rsortho-Box/Worldfile) scheiterte an der Praxis: Die RC-Rekonstruktions-Box steht nicht in der Wandebene (Verkantung ~3.5 Grad, Massstab ~3 % daneben), Worldfile-Exporte koennen kilometerweit danebenliegen. v2.19 dreht den Spiess um: Du klickst 2-4 Passpunkte (Punktnummer mit `_PP_`) **direkt im Orthobild an**, das Plugin berechnet daraus Rotation + Massstab + Verschiebung (Aehnlichkeits-Transformation, Plausibilitaetspruefung nach profileAAR-Vorbild) und richtet **alle** Vermessungspunkte exakt danach aus. Der Anker-Restfehler (RMS) wird angezeigt (> 2 cm = Warnhinweis). Spiegelung bleibt bewusst als manuelles Haekchen im Justierfenster (deterministisch statt geraten). Weitere Aenderungen: (1) **Layer-Trennung**: Passpunkte (`_PP_` im Namen) -> Layer **Passpunkte**, alle uebrigen Vermessungspunkte (Profilraender, Stratigraphie, Befunde) -> Layer **Aufmass Profil** – beide immer ueber dem Orthobild. (2) **Bereinigung**: Die gescheiterte rsortho-Box-/Worldfile-Verankerung (v2.12-v2.18-Kaskade) wurde entfernt – vom Anker-Modus abgeloest. Der PhoToPlan/AutoCAD-Zweig (PPB/PRK) bleibt als eigener Menueeintrag vollstaendig erhalten. (3) Guard gegen transformierte Derivate: Enthaelt das Hoehenfeld einen Grosswert (> 100000, sieht nach Rechts/Hoch aus), bricht der Import mit klarer Meldung ab statt Unsinn zu zeichnen (Schutz vor `*_mod`-Datensaetzen).
