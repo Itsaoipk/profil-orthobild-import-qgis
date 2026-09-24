@@ -1,0 +1,75 @@
+<VRTDataset rasterXSize="4578" rasterYSize="2085">
+  <SRS dataAxisToSRSAxisMapping="1,2">PROJCS["unnamed",GEOGCS["unknown",DATUM["unnamed",SPHEROID["GRS 1980",6378137,298.257222101004,AUTHORITY["EPSG","7019"]]],PRIMEM["Greenwich",0],UNIT["unknown",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",0],PARAMETER["central_meridian",9],PARAMETER["scale_factor",0.9996],PARAMETER["false_easting",500000],PARAMETER["false_northing",0],UNIT["metre",1,AUTHORITY["EPSG","9001"]],AXIS["Easting",EAST],AXIS["Northing",NORTH]]</SRS>
+  <GeoTransform>  0.0000000000000000e+00,  4.2977839999999999e-04,  0.0000000000000000e+00,  1.1058938403399999e+02,  0.0000000000000000e+00, -4.2992040000000000e-04</GeoTransform>
+  <Metadata>
+    <MDI key="TIFFTAG_SOFTWARE">RealityScan</MDI>
+  </Metadata>
+  <Metadata domain="IMAGE_STRUCTURE">
+    <MDI key="INTERLEAVE">PIXEL</MDI>
+    <MDI key="COMPRESSION">LZW</MDI>
+  </Metadata>
+  <VRTRasterBand dataType="Byte" band="1" blockXSize="4578" blockYSize="256">
+    <Metadata>
+      <MDI key="STATISTICS_APPROXIMATE">YES</MDI>
+      <MDI key="STATISTICS_MAXIMUM">255</MDI>
+      <MDI key="STATISTICS_MEAN">117.16250558566</MDI>
+      <MDI key="STATISTICS_MINIMUM">17</MDI>
+      <MDI key="STATISTICS_STDDEV">24.080439320946</MDI>
+      <MDI key="STATISTICS_VALID_PERCENT">59.58</MDI>
+    </Metadata>
+    <ColorInterp>Red</ColorInterp>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="1">2026_0391_SFModel_Pr5_AB_Ortho_projection_4.tiff</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SourceProperties RasterXSize="4578" RasterYSize="2085" DataType="Byte" BlockXSize="4578" BlockYSize="256" />
+      <SrcRect xOff="0" yOff="0" xSize="4578" ySize="2085" />
+      <DstRect xOff="0" yOff="0" xSize="4578" ySize="2085" />
+    </SimpleSource>
+  </VRTRasterBand>
+  <VRTRasterBand dataType="Byte" band="2" blockXSize="4578" blockYSize="256">
+    <Metadata>
+      <MDI key="STATISTICS_APPROXIMATE">YES</MDI>
+      <MDI key="STATISTICS_MAXIMUM">255</MDI>
+      <MDI key="STATISTICS_MEAN">78.025873082255</MDI>
+      <MDI key="STATISTICS_MINIMUM">0</MDI>
+      <MDI key="STATISTICS_STDDEV">23.762713511501</MDI>
+      <MDI key="STATISTICS_VALID_PERCENT">59.58</MDI>
+    </Metadata>
+    <ColorInterp>Green</ColorInterp>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="1">2026_0391_SFModel_Pr5_AB_Ortho_projection_4.tiff</SourceFilename>
+      <SourceBand>2</SourceBand>
+      <SourceProperties RasterXSize="4578" RasterYSize="2085" DataType="Byte" BlockXSize="4578" BlockYSize="256" />
+      <SrcRect xOff="0" yOff="0" xSize="4578" ySize="2085" />
+      <DstRect xOff="0" yOff="0" xSize="4578" ySize="2085" />
+    </SimpleSource>
+  </VRTRasterBand>
+  <VRTRasterBand dataType="Byte" band="3" blockXSize="4578" blockYSize="256">
+    <Metadata>
+      <MDI key="STATISTICS_APPROXIMATE">YES</MDI>
+      <MDI key="STATISTICS_MAXIMUM">255</MDI>
+      <MDI key="STATISTICS_MEAN">50.32851963671</MDI>
+      <MDI key="STATISTICS_MINIMUM">0</MDI>
+      <MDI key="STATISTICS_STDDEV">22.338803312953</MDI>
+      <MDI key="STATISTICS_VALID_PERCENT">59.58</MDI>
+    </Metadata>
+    <ColorInterp>Blue</ColorInterp>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="1">2026_0391_SFModel_Pr5_AB_Ortho_projection_4.tiff</SourceFilename>
+      <SourceBand>3</SourceBand>
+      <SourceProperties RasterXSize="4578" RasterYSize="2085" DataType="Byte" BlockXSize="4578" BlockYSize="256" />
+      <SrcRect xOff="0" yOff="0" xSize="4578" ySize="2085" />
+      <DstRect xOff="0" yOff="0" xSize="4578" ySize="2085" />
+    </SimpleSource>
+  </VRTRasterBand>
+  <VRTRasterBand dataType="Byte" band="4" blockXSize="4578" blockYSize="256">
+    <ColorInterp>Alpha</ColorInterp>
+    <SimpleSource>
+      <SourceFilename relativeToVRT="1">2026_0391_SFModel_Pr5_AB_Ortho_projection_4.tiff</SourceFilename>
+      <SourceBand>4</SourceBand>
+      <SourceProperties RasterXSize="4578" RasterYSize="2085" DataType="Byte" BlockXSize="4578" BlockYSize="256" />
+      <SrcRect xOff="0" yOff="0" xSize="4578" ySize="2085" />
+      <DstRect xOff="0" yOff="0" xSize="4578" ySize="2085" />
+    </SimpleSource>
+  </VRTRasterBand>
+</VRTDataset>

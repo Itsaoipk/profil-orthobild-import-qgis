@@ -1,0 +1,21 @@
+<OrthoProjection width="4578" height="2085" name="Ortho projection 4" modelName="Model 19"
+   modelGuid="{CBD300F3-5BA3-48FB-832A-8382B40705C9}" colorType="texturing"
+   boxSideConerIndex="21" bEmpty="0" backFaceColorType="1" backFaceColor="4294967295"
+   projectionType="0" bShowOrthoProjection="1">
+  <Header magic="5787472" version="2"/>
+</OrthoProjection>
+<ReconstructionRegion globalCoordinateSystemName="epsg:25832 - ETRS89 / UTM zone 32N" isGeoreferenced="1"
+   isLatLon="0">
+  <globalCoordinateSystem>+proj=utm +zone=32 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs</globalCoordinateSystem>
+  <globalCoordinateSystemWkt>PROJCS["ETRS_1989_UTM_Zone_32N",GEOGCS["GCS_ETRS_1989",DATUM["D_ETRS_1989",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",9.0],PARAMETER["Scale_Factor",0.9996],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]</globalCoordinateSystemWkt>
+  <yawPitchRoll>1.90769519678573e-06 1.00947373377917e-06 0.241604152528643</yawPitchRoll>
+  <widthHeightDepth>1.96752536283981 0.896384061412364 2.60283470142928</widthHeightDepth>
+  <Header magic="5395016" version="2"/>
+  <CentreEuclid>
+    <centre>476934.256316876 5474883.72899169 -0.776377679780126</centre>
+  </CentreEuclid>
+  <Residual s="0.0504530062538641" ownerId="{B53D3180-7E60-4E7C-A2AE-AFB2781C1B01}">
+    <R>0.990628138150741 -0.0402295717565016 0.130527673158932 -0.0328979613042689 0.857230569574357 0.513880798171327 -0.132565516051563 -0.513358872664574 0.847873252208373</R>
+    <t>-0.137918824235212 -0.673068112100426 -1.13599568779485</t>
+  </Residual>
+</ReconstructionRegion>
