@@ -436,7 +436,8 @@ class RcProfilImporter:
 
         vorheriges_werkzeug = canvas.mapTool()
 
-        dialog = QDialog(None)
+        self.anker_dialog = QDialog(None)
+        dialog = self.anker_dialog
         dialog.setWindowTitle("Anker: Passpunkte zuordnen")
         dialog.setModal(False)
         layout = QVBoxLayout(dialog)
@@ -541,12 +542,15 @@ class RcProfilImporter:
                     buttons.button(QDialogButtonBox.Ok).setEnabled(True)
                 info_aktualisieren()
 
-        werkzeug = AnkerKlickWerkzeug(canvas, klick_verarbeiten)
-        canvas.setMapTool(werkzeug)
+        self.anker_werkzeug = AnkerKlickWerkzeug(
+            canvas, klick_verarbeiten
+        )
+        canvas.setMapTool(self.anker_werkzeug)
 
         def fertig():
             marker_entfernen()
             canvas.setMapTool(vorheriges_werkzeug)
+            self.anker_werkzeug = None
             zustaende["anker"] = list(paare)
             dialog.close()
             self.punkte_aktualisieren(basis_punkte, zustaende, crs)
@@ -571,6 +575,7 @@ class RcProfilImporter:
         def abbrechen():
             marker_entfernen()
             canvas.setMapTool(vorheriges_werkzeug)
+            self.anker_werkzeug = None
             dialog.close()
 
         buttons.accepted.connect(fertig)
