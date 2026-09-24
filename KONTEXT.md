@@ -3,11 +3,19 @@
 > Diese Datei sichert den Stand und die offenen Punkte über Sitzungsgrenzen hinweg.
 > Falls eine Sitzung abbricht ("Session expired"): Diese Datei lesen und weitermachen.
 
-## Stand (Stand: v2.19 im PR, Anker-Modus)
+## Stand (Stand: v2.28 im PR, View-gesteuerte lr-Anpassung)
 
 ### Repo 1: asbuilt-orthobild-import-qgis (dieses Repo)
 
-Plugin `Profil_Ortho_Import` (Ordnername bleibt `photoplan_profilortho_import`), Version **2.19**.
+Plugin `Profil_Ortho_Import` (Ordnername bleibt `photoplan_profilortho_import`), Version **2.28**.
+
+**v2.28 = View-Feld-Semantik nach profileAAR (Recherche in Code + Handbuch, DOI 10.5281/zenodo.8228250):**
+- View-Feld = Standort des Beobachters ("view from ..."), N/E und S/W sind 180-Grad-Paare. Die Ansichtsrichtung legt fest, wie die Punktkette im Profil laeuft.
+- v2.28 liest View (N/E/S/W/O) aus dem Vermessungs-Shapefile, berechnet den Beobachter-Blick relativ zur PCA-Hauptachse und spiegelt die Punkt-Reihe (s -> L - s) falls foto-inkonform – VOR dem Ankern, z unberuehrt.
+- Anker-Dialog zeigt View-Info, warnt bei kollinearen Passpunkten (klick-basierte Spiegelungserkennung mehrdeutig).
+- Fallback: Ohne View-Feld (CSV, leere/widerspruechliche Werte) entscheidet der Klick-Anker wie bisher.
+- Verifiziert an allen 5 Test-Profilen: Pr. 5 (E) flip, Pr. 6 (N) flip, Pr. 7 (W) kein flip, Pr. 8 (E) flip, Pr. 9 (E) flip; lr-Flip mathematisch exakt, z unveraendert. Kalibriert am Benutzertest (Profil 5: Spiegelung noetig, bewiesen).
+- Zusaetzlich: ID-Feld `PunktID` (ohne Unterstrich) wird erkannt (Profil 6-8 nutzen es).
 
 **v2.19 = kompletter Umbau auf den Anker-Modus:**
 
