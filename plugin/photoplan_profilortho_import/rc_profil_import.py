@@ -558,6 +558,7 @@ class RcProfilImporter:
             zustaende["anker"] = list(paare)
             if len(paare) >= 2:
                 quelle = {p["nr"]: p for p in basis_punkte}
+                profil_laenge = zustaende["laenge"]
                 src_normal = []
                 src_spiegel = []
                 ziel = []
@@ -567,7 +568,7 @@ class RcProfilImporter:
                         continue
                     s = punkt["stationierung"]
                     src_normal.append((s, punkt["z"]))
-                    src_spiegel.append((laenge - s, punkt["z"]))
+                    src_spiegel.append((profil_laenge - s, punkt["z"]))
                     ziel.append((paar["x"], paar["y"]))
                 if len(src_normal) >= 2:
                     fit_n = self.aehnlichkeit_fitten(src_normal, ziel)
