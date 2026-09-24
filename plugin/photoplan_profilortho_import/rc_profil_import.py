@@ -1,7 +1,7 @@
 import math
 import os
 
-from qgis.PyQt.QtCore import QVariant, QTimer
+from qgis.PyQt.QtCore import Qt, QVariant, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
@@ -409,6 +409,7 @@ class RcProfilImporter:
             "vx": 0.0,
             "vy": 0.0,
             "spiegeln": False,
+            "spiegel_automatik": False,
             "anker": [],
             "transform": None
         }
@@ -436,8 +437,11 @@ class RcProfilImporter:
 
         vorheriges_werkzeug = canvas.mapTool()
 
-        self.anker_dialog = QDialog(None)
+        self.anker_dialog = QDialog(self.iface.mainWindow())
         dialog = self.anker_dialog
+        dialog.setWindowFlags(
+            dialog.windowFlags() | Qt.WindowStaysOnTopHint
+        )
         dialog.setWindowTitle("Anker: Passpunkte zuordnen")
         dialog.setModal(False)
         layout = QVBoxLayout(dialog)
@@ -552,6 +556,29 @@ class RcProfilImporter:
             canvas.setMapTool(vorheriges_werkzeug)
             self.anker_werkzeug = None
             zustaende["anker"] = list(paare)
+            if len(paare) >= 2:
+                quelle = {p["nr"]: p for p in basis_punkte}
+                src_normal = []
+                src_spiegel = []
+                ziel = []
+                for paar in paare:
+                    punkt = quelle.get(paar["nr"])
+                    if punkt is None:
+                        continue
+                    s = punkt["stationierung"]
+                    src_normal.append((s, punkt["z"]))
+                    src_spiegel.append((laenge - s, punkt["z"]))
+                    ziel.append((paar["x"], paar["y"]))
+                if len(src_normal) >= 2:
+                    fit_n = self.aehnlichkeit_fitten(src_normal, ziel)
+                    fit_s = self.aehnlichkeit_fitten(src_spiegel, ziel)
+                    if fit_n is not None and fit_s is not None:
+                        if fit_s[4] < fit_n[4]:
+                            zustaende["spiegeln"] = True
+                            zustaende["spiegel_automatik"] = True
+                        else:
+                            zustaende["spiegeln"] = False
+                            zustaende["spiegel_automatik"] = False
             dialog.close()
             self.punkte_aktualisieren(basis_punkte, zustaende, crs)
 
@@ -966,7 +993,12 @@ class RcProfilImporter:
                     "nach profileAAR)."
                 )
         msg += (
-            "\n\nGrundhoehe: {:.3f} m\n".format(zustaende["grundhoehe"])
+            "\n\nSpiegelung: {}\n".format(
+                "JA (automatisch aus den Anker-Klicks erkannt)"
+                if zustaende.get("spiegel_automatik")
+                else ("JA (manuell)" if zustaende["spiegeln"] else "nein")
+            )
+            + "\nGrundhoehe: {:.3f} m\n".format(zustaende["grundhoehe"])
             + "Feinnachjustage: X {:.0f} cm, Y {:.0f} cm{}\n\n".format(
                 zustaende["vx"] * 100, zustaende["vy"] * 100,
                 ", gespiegelt" if zustaende["spiegeln"] else ""
