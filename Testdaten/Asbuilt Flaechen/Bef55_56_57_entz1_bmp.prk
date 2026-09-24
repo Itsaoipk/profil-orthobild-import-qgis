@@ -1,0 +1,57 @@
+﻿/////////////////////////////////////////////////////////////////////////////////////////////////////////
+Protokoll der projektiven Bildentzerrung mit PhoToPlan v17.5.13.22756 vom Montag, 09. Oktober 2017, 11:47
+
+Verzerrtes Bild:
+----------------
+Name:
+P:\Amt42\Abt2\Ablage\Baustellenbeobachtungen_Sondagen_Lfd\EV_Nr_0587_Neuenheimer Landstr. 80\EV_Nr_0587_Pläne\EV_Nr_0587_Flächen_Profile\Fläche 1 Pl2\Bef 55_56_57\Orthofotos\IMG_0601.JPG
+
+Größe:
+1.9102 x 1.2735 (3504 x 2336 Pixel)
+
+Auflösung:
+0.00055 pro Pixel
+
+
+Entzerrtes Bild:
+----------------
+Name:
+P:\Amt42\Abt2\Ablage\Baustellenbeobachtungen_Sondagen_Lfd\EV_Nr_0587_Neuenheimer Landstr. 80\EV_Nr_0587_Pläne\EV_Nr_0587_Flächen_Profile\Fläche 1 Pl2\Bef 55_56_57\Orthofotos\Bef55_56_57_entz1.bmp
+
+Größe:
+0.0299 x 0.0361 (5109 x 6183 Pixel)
+
+Auflösung:
+0.00058 pro Pixel bei Maßstab 1:1
+
+Maßstab:
+1:100, AutoCad-Einheit: Meter
+
+Ursprung:
+x=3477862.2264, y=5475260.1998 (im BKS der Entzerrung)
+
+
+Für die Entzerrung genutzte Passpunkte:
+---------------------------------------
+   Nummer       Status       x(BKS)       y(BKS)       z(BKS)  Spalten   Zeilen     Fehler   x-Fehler   y-Fehler
+----------------------------------------------------------------------------------------------------------------
+       20  unverändert 3477864.1206 5475263.3581     110.6179    382.2   1515.5                                 
+       21  unverändert 3477863.7184 5475263.5151     110.4221    769.9   2104.2                                 
+       22  unverändert 3477863.9755 5475262.3344     110.5367   1452.6    601.3                                 
+       23  unverändert 3477863.2556 5475262.2478     110.4452   2323.1    987.2                                 
+----------------------------------------------------------------------------------------------------------------
+
+BKS der Entzerrung (in WKS-Koordinaten):
+----------------------------------------
+Ursprung:
+x = 0.0000, y = 0.0000, z = 0.0000
+
+X-Achse:
+x = 1.0000, y = 0.0000, z = 0.0000
+
+Y-Achse:
+x = 0.0000, y = 1.0000, z = 0.0000
+
+----------------------------------------------------------------------------------------------------------------
+Verzeichnung nicht berücksichtigt.
+/////////////////////////////////////////////////////////////////////////////////////////////////////////
