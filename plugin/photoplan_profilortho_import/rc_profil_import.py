@@ -1,7 +1,8 @@
 import math
 import os
 
-from qgis.PyQt.QtCore import QColor, QVariant, QTimer
+from qgis.PyQt.QtCore import QVariant, QTimer
+from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
     QDialog,
