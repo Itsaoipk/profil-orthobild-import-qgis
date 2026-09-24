@@ -39,7 +39,7 @@ class ProfilNachjustageDialog:
     @staticmethod
     def nachjustieren(geaendert, abgeschlossen, parent=None):
 
-        zustand = {"vx": 0.0, "vy": 0.0, "spiegeln": False}
+        zustand = {"vx": 0.0, "vy": 0.0}
 
         dialog = QDialog(parent)
         dialog.setWindowTitle("Punkte auf dem Profil justieren")
@@ -48,10 +48,10 @@ class ProfilNachjustageDialog:
         layout.addWidget(QLabel(
             "Karte frei bedienbar (zoomen/verschieben), "
             "w\u00e4hrend dieses Fenster offen ist.\n"
-            "Tachy-Punkte relativ zum Profilbild verschieben.\n"
+            "ORTHOBILD feinjustieren - die Vermessungspunkte "
+            "bleiben immer an ihrer exakten Position\n"
+            "(X = Stationierung, Y = Hoehe).\n"
             "Pfeile: 1 Klick = 1 cm (gedr\u00fcckt halten = wiederholt).\n"
-            "'Spiegeln' nur noetig bei 2 Anker-Punkten, wenn die "
-            "Punkt-Reihe seitenverkehrt sitzt.\n"
             "Passt alles: einfach 'OK' klicken."
         ))
 
@@ -60,7 +60,7 @@ class ProfilNachjustageDialog:
         spin_x.setDecimals(2)
         spin_x.setSingleStep(1.0)
         spin_x.setSuffix(" cm")
-        layout.addWidget(QLabel("Versatz X (Stationierung):"))
+        layout.addWidget(QLabel("Orthobild verschieben X (Stationierung):"))
         layout.addWidget(spin_x)
 
         spin_y = QDoubleSpinBox(dialog)
@@ -68,13 +68,9 @@ class ProfilNachjustageDialog:
         spin_y.setDecimals(2)
         spin_y.setSingleStep(1.0)
         spin_y.setSuffix(" cm")
-        layout.addWidget(QLabel("Versatz Y (H\u00f6he):"))
+        layout.addWidget(QLabel("Orthobild verschieben Y (H\u00f6he):"))
         layout.addWidget(spin_y)
 
-        spiegeln = QCheckBox(
-            "Punkt-Reihe spiegeln (links/rechts tauschen)", dialog
-        )
-        layout.addWidget(spiegeln)
 
         kreuz = QGridLayout()
         pfeile = {}
@@ -98,10 +94,7 @@ class ProfilNachjustageDialog:
             spin_y.blockSignals(True)
             spin_y.setValue(zustand["vy"] * 100.0)
             spin_y.blockSignals(False)
-            spiegeln.blockSignals(True)
-            spiegeln.setChecked(zustand["spiegeln"])
-            spiegeln.blockSignals(False)
-            geaendert(zustand["vx"], zustand["vy"], zustand["spiegeln"])
+            geaendert(zustand["vx"], zustand["vy"])
 
         def verschieben(dx, dy):
             zustand["vx"] = round(zustand["vx"] + dx, 4)
@@ -126,19 +119,14 @@ class ProfilNachjustageDialog:
 
         def x_geaendert(wert):
             zustand["vx"] = wert / 100.0
-            geaendert(zustand["vx"], zustand["vy"], zustand["spiegeln"])
+            geaendert(zustand["vx"], zustand["vy"])
 
         def y_geaendert(wert):
             zustand["vy"] = wert / 100.0
-            geaendert(zustand["vx"], zustand["vy"], zustand["spiegeln"])
-
-        def spiegeln_geaendert(an):
-            zustand["spiegeln"] = an
-            geaendert(zustand["vx"], zustand["vy"], zustand["spiegeln"])
+            geaendert(zustand["vx"], zustand["vy"])
 
         spin_x.valueChanged.connect(x_geaendert)
         spin_y.valueChanged.connect(y_geaendert)
-        spiegeln.toggled.connect(spiegeln_geaendert)
 
         button = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel,
@@ -152,8 +140,7 @@ class ProfilNachjustageDialog:
         def abbrechen():
             zustand["vx"] = 0.0
             zustand["vy"] = 0.0
-            zustand["spiegeln"] = False
-            geaendert(0.0, 0.0, False)
+            geaendert(0.0, 0.0)
             dialog.close()
             abgeschlossen()
 
@@ -361,8 +348,9 @@ class RcProfilImporter:
             "   (wird automatisch erkannt/snappt).\n"
             "2. Klick: Stelle im Orthobild anklicken, wo der\n"
             "   Passpunkt liegen soll.\n"
-            "Ab 3 Paaren: 'Ausrichten' - Rotation, Massstab und\n"
-            "Lage werden automatisch berechnet."
+            "Ab 3 Paaren: 'Ausrichten' - das Orthobild wird exakt\n"
+            "an die Vermessungspunkte angepasst (Rotation, Massstab,\n"
+            "ggf. Spiegelung). Punktkoordinaten bleiben unveraendert."
         ))
 
         button = QDialogButtonBox(
@@ -379,13 +367,21 @@ class RcProfilImporter:
 
         grundhoehe = spin_grundhoehe.value()
 
-        basis_punkte = self.stationierung_schaetzen(punkte)
-        laenge = max(p["stationierung"] for p in basis_punkte)
-
         xmin = 0.0
         for bild in bilder:
             bild["xmin"] = xmin
-            xmin += self.bildbreite(bild["img_file"], bild["pixel_x"])
+            bild["breite"] = self.bildbreite(
+                bild["img_file"], bild["pixel_x"]
+            )
+            bild["hoehe_m"] = self.bildhoehe(
+                bild["img_file"], bild["pixel_y"]
+            )
+            xmin += bild["breite"]
+        bildbreite_gesamt = xmin
+        bildhoehe_gesamt = max(b["hoehe_m"] for b in bilder)
+
+        basis_punkte = self.stationierung_schaetzen(punkte)
+        laenge = max(p["stationierung"] for p in basis_punkte)
 
         erste_crs = bilder[0]["crs"]
 
@@ -408,10 +404,9 @@ class RcProfilImporter:
             "laenge": laenge,
             "vx": 0.0,
             "vy": 0.0,
-            "spiegeln": False,
-            "spiegel_automatik": False,
             "anker": [],
-            "transform": None
+            "transform": None,
+            "profil_layer": list(profil_layer)
         }
 
         self.punkte_aktualisieren(
@@ -552,46 +547,39 @@ class RcProfilImporter:
         canvas.setMapTool(self.anker_werkzeug)
 
         def fertig():
+            if len(paare) < 2:
+                return
+            zustaende["anker"] = list(paare)
+            zustaende["vx"] = 0.0
+            zustaende["vy"] = 0.0
+
+            transform_bild = self.bild_an_punkte_fitten(
+                basis_punkte, paare, bilder, zustaende["grundhoehe"]
+            )
+            zustaende["transform"] = transform_bild
+
+            if transform_bild is not None:
+                self.orthobild_ersetzen(
+                    bilder, transform_bild, zustaende
+                )
+
+            self.punkte_aktualisieren(basis_punkte, zustaende, crs)
+
             marker_entfernen()
             canvas.setMapTool(vorheriges_werkzeug)
             self.anker_werkzeug = None
-            zustaende["anker"] = list(paare)
-            if len(paare) >= 2:
-                quelle = {p["nr"]: p for p in basis_punkte}
-                profil_laenge = zustaende["laenge"]
-                src_normal = []
-                src_spiegel = []
-                ziel = []
-                for paar in paare:
-                    punkt = quelle.get(paar["nr"])
-                    if punkt is None:
-                        continue
-                    s = punkt["stationierung"]
-                    src_normal.append((s, punkt["z"]))
-                    src_spiegel.append((profil_laenge - s, punkt["z"]))
-                    ziel.append((paar["x"], paar["y"]))
-                if len(src_normal) >= 2:
-                    fit_n = self.aehnlichkeit_fitten(src_normal, ziel)
-                    fit_s = self.aehnlichkeit_fitten(src_spiegel, ziel)
-                    if fit_n is not None and fit_s is not None:
-                        if fit_s[4] < fit_n[4]:
-                            zustaende["spiegeln"] = True
-                            zustaende["spiegel_automatik"] = True
-                        else:
-                            zustaende["spiegeln"] = False
-                            zustaende["spiegel_automatik"] = False
             dialog.close()
-            self.punkte_aktualisieren(basis_punkte, zustaende, crs)
 
             parent = self.iface.mainWindow()
 
-            def geaendert(vx, vy, spiegeln):
+            def geaendert(vx, vy):
                 zustaende["vx"] = vx
                 zustaende["vy"] = vy
-                zustaende["spiegeln"] = spiegeln
-                self.punkte_aktualisieren(
-                    basis_punkte, zustaende, crs
-                )
+                if zustaende["transform"] is not None:
+                    self.orthobild_ersetzen(
+                        bilder, zustaende["transform"],
+                        zustaende, vx, vy
+                    )
 
             def abgeschlossen():
                 self.meldung_zeigen(bilder, basis_punkte, zustaende)
@@ -656,55 +644,134 @@ class RcProfilImporter:
         rms = math.sqrt(fehler / n)
         return (theta, skala, tx, ty, rms)
 
-    @staticmethod
-    def transform_anwenden(punkt, transform):
-        theta, skala, tx, ty, _rms = transform
-        cos_t = math.cos(theta)
-        sin_t = math.sin(theta)
-        px, py = punkt
-        ax = cos_t * (skala * px) - sin_t * (skala * py) + tx
-        ay = sin_t * (skala * px) + cos_t * (skala * py) + ty
-        return ax, ay
+    def bild_an_punkte_fitten(
+        self, basis_punkte, paare, bilder, grundhoehe
+    ):
+        quelle_pp = {p["nr"]: p for p in basis_punkte}
+        src = []
+        dst = []
+        for klick in paare:
+            punkt = quelle_pp.get(klick["nr"])
+            if punkt is None:
+                continue
+            src.append((klick["x"], klick["y"]))
+            dst.append((punkt["stationierung"], punkt["z"]))
+        if len(src) < 2:
+            return None
+
+        breite_gesamt = sum(b["breite"] for b in bilder)
+        hoehe_gesamt = max(b["hoehe_m"] for b in bilder)
+        k_ou = 2.0 * grundhoehe + hoehe_gesamt
+
+        def affine_aus_fit(transform):
+            theta, skala, tx, ty, _rms = transform
+            c = math.cos(theta) * skala
+            s = math.sin(theta) * skala
+            return (c, -s, tx, s, c, ty)
+
+        def komponieren(outer, inner):
+            a1, b1, c1, d1, e1, f1 = outer
+            a2, b2, c2, d2, e2, f2 = inner
+            return (
+                a1 * a2 + b1 * d2,
+                a1 * b2 + b1 * e2,
+                a1 * c2 + b1 * f2 + c1,
+                d1 * a2 + e1 * d2,
+                d1 * b2 + e1 * e2,
+                d1 * c2 + e1 * f2 + f1
+            )
+
+        normal_fit = self.aehnlichkeit_fitten(src, dst)
+        if normal_fit is None:
+            return None
+        theta_n, skala_n, _tx, _ty, rms_n = normal_fit
+        beste = {
+            "affine": affine_aus_fit(normal_fit),
+            "rms": rms_n,
+            "rotation_grad": math.degrees(theta_n),
+            "skala": skala_n,
+            "spiegel": None
+        }
+
+        if len(src) < 3:
+            return beste
+
+        lr_quelle = [(breite_gesamt - x, y) for x, y in src]
+        lr_fit = self.aehnlichkeit_fitten(lr_quelle, dst)
+        if lr_fit is not None:
+            theta_l, skala_l, _tx, _ty, rms_l = lr_fit
+            if rms_l < beste["rms"] - 0.02:
+                beste = {
+                    "affine": komponieren(
+                        affine_aus_fit(lr_fit),
+                        (-1.0, 0.0, breite_gesamt, 0.0, 1.0, 0.0)
+                    ),
+                    "rms": rms_l,
+                    "rotation_grad": math.degrees(theta_l),
+                    "skala": skala_l,
+                    "spiegel": "gespiegelt"
+                }
+
+        ou_quelle = [(x, k_ou - y) for x, y in src]
+        ou_fit = self.aehnlichkeit_fitten(ou_quelle, dst)
+        if ou_fit is not None:
+            theta_o, skala_o, _tx, _ty, rms_o = ou_fit
+            if rms_o < beste["rms"] - 0.02:
+                beste = {
+                    "affine": komponiere(
+                        affine_aus_fit(ou_fit),
+                        (1.0, 0.0, 0.0, 0.0, -1.0, k_ou)
+                    ),
+                    "rms": rms_o,
+                    "rotation_grad": math.degrees(theta_o),
+                    "skala": skala_o,
+                    "spiegel": "gespiegelt"
+                }
+
+        return beste
+
+    def orthobild_ersetzen(
+        self, bilder, transform, zustaende, vx=0.0, vy=0.0
+    ):
+        affine = transform["affine"]
+        a, b, c, d, e, f = affine
+        grundhoehe = zustaende["grundhoehe"]
+
+        alte_layer = list(zustaende.get("profil_layer", []))
+        for layer in alte_layer:
+            QgsProject.instance().removeMapLayer(layer.id())
+
+        neue_layer = []
+        for bild in bilder:
+            pixel_x = bild["pixel_x"]
+            pixel_y = bild["pixel_y"]
+            x0 = bild["xmin"]
+            oben = grundhoehe + bild["hoehe_m"]
+            gt = (
+                a * x0 + b * oben + c + vx,
+                a * pixel_x,
+                -b * pixel_y,
+                d * x0 + e * oben + f + vy,
+                d * pixel_x,
+                -e * pixel_y
+            )
+            layer = self.profil_layer_erzeugen(
+                bild["img_file"], pixel_x, pixel_y,
+                bild["xmin"], grundhoehe, bild["crs"], gt
+            )
+            neue_layer.append(layer)
+        zustaende["profil_layer"] = neue_layer
 
     def punkte_aktualisieren(self, basis_punkte, zustaende, crs):
-        laenge = zustaende["laenge"]
-        spiegeln = zustaende["spiegeln"]
-        vx = zustaende["vx"]
-        vy = zustaende["vy"]
-        klicks = zustaende["anker"]
-
-        transform = None
-        if klicks:
-            quelle = {p["nr"]: p for p in basis_punkte}
-            src = []
-            dst = []
-            for klick in klicks:
-                punkt = quelle.get(klick["nr"])
-                if punkt is None:
-                    continue
-                s = punkt["stationierung"]
-                if spiegeln:
-                    s = laenge - s
-                src.append((s, punkt["z"]))
-                dst.append((klick["x"], klick["y"]))
-            if len(src) >= 2:
-                transform = self.aehnlichkeit_fitten(src, dst)
-        zustaende["transform"] = transform
-
-        effektive = []
-        for punkt in basis_punkte:
-            s = punkt["stationierung"]
-            z = punkt["z"]
-            if spiegeln:
-                s = laenge - s
-            if transform is not None:
-                s, z = self.transform_anwenden((s, z), transform)
-            effektive.append({
+        effektive = [
+            {
                 "nr": punkt["nr"],
-                "stationierung": s + vx,
-                "z": z + vy,
+                "stationierung": punkt["stationierung"],
+                "z": punkt["z"],
                 "pp": punkt.get("pp", False)
-            })
+            }
+            for punkt in basis_punkte
+        ]
         self.profil_punkt_layer_erzeugen(effektive, crs)
 
     @staticmethod
@@ -821,6 +888,17 @@ class RcProfilImporter:
         return pixel_x, pixel_y, zahlen[4], zahlen[5]
 
     @staticmethod
+    def bildhoehe(img_file, pixel_y):
+        from osgeo import gdal
+
+        src = gdal.Open(img_file)
+        if src is None:
+            return pixel_y
+        zeilen = src.RasterYSize
+        src = None
+        return zeilen * pixel_y
+
+    @staticmethod
     def bildbreite(img_file, pixel_x):
         from osgeo import gdal
 
@@ -847,6 +925,9 @@ class RcProfilImporter:
         return RcOrthoImporter(self.iface).crs_fragen()
 
     def profil_punkt_layer_erzeugen(self, profil_punkte, crs):
+        for name in (self.PP_LAYER_NAME, self.AUFMASS_LAYER_NAME):
+            for alter_layer in QgsProject.instance().mapLayersByName(name):
+                QgsProject.instance().removeMapLayer(alter_layer.id())
         passpunkte = [
             p for p in profil_punkte if p.get("pp", False)
         ]
@@ -895,7 +976,7 @@ class RcProfilImporter:
 
     def profil_layer_erzeugen(
         self, img_file, pixel_x, pixel_y,
-        stationierung, grundhoehe, crs
+        stationierung, grundhoehe, crs, geo_transform=None
     ):
         from osgeo import gdal
 
@@ -916,14 +997,17 @@ class RcProfilImporter:
         treiber = gdal.GetDriverByName("VRT")
         vrt = treiber.CreateCopy(vrt_pfad, src)
         hoehe_m = hoehe_px * pixel_y
-        vrt.SetGeoTransform((
-            stationierung,
-            pixel_x,
-            0.0,
-            grundhoehe + hoehe_m,
-            0.0,
-            -pixel_y
-        ))
+        if geo_transform is None:
+            vrt.SetGeoTransform((
+                stationierung,
+                pixel_x,
+                0.0,
+                grundhoehe + hoehe_m,
+                0.0,
+                -pixel_y
+            ))
+        else:
+            vrt.SetGeoTransform(geo_transform)
         vrt.FlushCache()
         vrt = None
         src = None
@@ -963,7 +1047,6 @@ class RcProfilImporter:
     def meldung_zeigen(self, bilder, basis_punkte, zustaende):
         transform = zustaende.get("transform")
         anker = zustaende.get("anker", [])
-        effektive_stationen = []
         msg = (
             "RealityCapture Profil-Import fuer QGIS, Version {}\n\n".format(
                 self.plugin_version()
@@ -979,30 +1062,33 @@ class RcProfilImporter:
             "Klicks berechnet.".format(len(anker))
         )
         if transform is not None:
-            theta, skala, _tx, _ty, rms = transform
             msg += (
                 "\n  Rotation: {:+.2f} Grad\n"
                 "  Massstab: {:.4f}\n"
                 "  Anker-Restfehler (RMS): {:.1f} cm".format(
-                    math.degrees(theta), skala, rms * 100
+                    transform["rotation_grad"],
+                    transform["skala"],
+                    transform["rms"] * 100
                 )
             )
-            if rms > 0.02:
+            if transform["rms"] > 0.02:
                 msg += (
                     "\n  HINWEIS: Restfehler > 2 cm - bitte "
                     "Anker-Klicks pruefen (Plausibilitaetspruefung "
                     "nach profileAAR)."
                 )
         msg += (
-            "\n\nSpiegelung: {}\n".format(
-                "JA (automatisch aus den Anker-Klicks erkannt)"
-                if zustaende.get("spiegel_automatik")
-                else ("JA (manuell)" if zustaende["spiegeln"] else "nein")
+            "\nOrthobild-Ausrichtung: {}".format(
+                transform.get("spiegel")
+                if transform is not None and transform.get("spiegel")
+                else "normal"
             )
+            + "\nPunkt-Koordinaten: unveraendert "
+            "(X = Stationierung, Y = Hoehe).\n"
             + "\nGrundhoehe: {:.3f} m\n".format(zustaende["grundhoehe"])
-            + "Feinnachjustage: X {:.0f} cm, Y {:.0f} cm{}\n\n".format(
-                zustaende["vx"] * 100, zustaende["vy"] * 100,
-                ", gespiegelt" if zustaende["spiegeln"] else ""
+            + "Feinnachjustage (nur Orthobild verschoben, "
+            "Punkte fest): X {:.0f} cm, Y {:.0f} cm\n\n".format(
+                zustaende["vx"] * 100, zustaende["vy"] * 100
             )
             + "Layer: 'Passpunkte' + 'Aufmass Profil' liegen "
             "ueber dem Orthobild.\n"
