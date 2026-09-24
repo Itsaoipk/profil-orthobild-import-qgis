@@ -197,6 +197,73 @@ class RcProfilImporter:
         return self.csv_lesen(pfad)
 
     @staticmethod
+    def view_aus_shapefile(pfad):
+        layer = QgsVectorLayer(pfad, "tachy_tmp_view", "ogr")
+        if not layer.isValid():
+            return None, None
+        feld_namen = layer.fields().names()
+        feld_view = None
+        for name in feld_namen:
+            if name.lower() == "view":
+                feld_view = name
+                break
+        if feld_view is None:
+            return None, None
+        werte = []
+        for feature in layer.getFeatures():
+            wert = feature[feld_view]
+            if wert is None:
+                continue
+            wert = str(wert).strip().upper()
+            if wert in ("N", "E", "S", "W", "O") and wert not in werte:
+                werte.append(wert)
+        if not werte:
+            return None, "fehlt"
+        if len(werte) > 1:
+            return None, "widerspruechlich"
+        return werte[0], None
+
+    @staticmethod
+    def view_spiegelung(punkte, view):
+        if view not in ("N", "E", "S", "W", "O"):
+            return None
+        n = len(punkte)
+        if n < 2:
+            return None
+        mx = sum(p["x"] for p in punkte) / n
+        my = sum(p["y"] for p in punkte) / n
+        sxx = sum((p["x"] - mx) ** 2 for p in punkte)
+        syy = sum((p["y"] - my) ** 2 for p in punkte)
+        sxy = sum((p["x"] - mx) * (p["y"] - my) for p in punkte)
+        if sxx + syy < 1e-12:
+            return None
+        theta = 0.5 * math.atan2(2 * sxy, sxx - syy)
+        dx, dy = math.cos(theta), math.sin(theta)
+        if dx < 0:
+            dx, dy = -dx, -dy
+        if abs(dx) < 1e-9 and abs(dy) < 1e-9:
+            return None
+        foto_v = {
+            "N": (0.0, 1.0), "S": (0.0, -1.0),
+            "E": (1.0, 0.0), "O": (1.0, 0.0),
+            "W": (-1.0, 0.0)
+        }[view]
+        dot = foto_v[0] * dx + foto_v[1] * dy
+        nx = foto_v[0] - dot * dx
+        ny = foto_v[1] - dot * dy
+        laenge = math.hypot(nx, ny)
+        if laenge < 1e-6:
+            return None
+        blick = (-nx / laenge, -ny / laenge)
+        foto_links = (-blick[1], blick[0])
+        s = dx * foto_links[0] + dy * foto_links[1]
+        if s > 0.2:
+            return True
+        if s < -0.2:
+            return False
+        return None
+
+    @staticmethod
     def shapefile_lesen(pfad):
         layer = QgsVectorLayer(pfad, "tachy_tmp", "ogr")
         if not layer.isValid():
@@ -216,7 +283,8 @@ class RcProfilImporter:
         for name in feld_namen:
             klein = name.lower()
             if klein in (
-                "punkt_id", "p_nr", "punktnummer", "id", "point_no"
+                "punkt_id", "punktid", "p_nr", "punktnummer", "id",
+                "point_no"
             ):
                 feld_nr = name
                 break
@@ -287,6 +355,24 @@ class RcProfilImporter:
                 "Die Punktquelle enthaelt keine verwertbaren Punkte "
                 "(CSV: P_Nr,X,Y,Z / Shapefile: Punktgeometrie + Z)."
             )
+        view = None
+        view_hinweis = None
+        if csv_datei.lower().endswith(".shp"):
+            view, view_fehler = self.view_aus_shapefile(csv_datei)
+            if view_fehler == "widerspruechlich":
+                view_hinweis = (
+                    "View-Feld: Widerspruch! Das Shapefile enthaelt "
+                    "mehrere View-Werte (N/E/S/W) - die Ansichtsrichtung "
+                    "muss fuer ein Profil einheitlich sein. Die "
+                    "Ansicht kann nicht automatisch bestimmt werden, "
+                    "der Klick-Anker entscheidet (wie bisher)."
+                )
+            elif view_fehler == "fehlt":
+                view_hinweis = (
+                    "View-Feld: vorhanden aber leer - die "
+                    "Ansichtsrichtung kann nicht automatisch bestimmt "
+                    "werden, der Klick-Anker entscheidet (wie bisher)."
+                )
         punkte, ausreisser = self.ausreisser_filtern(alle_punkte)
         if not punkte:
             raise Exception(
@@ -342,6 +428,16 @@ class RcProfilImporter:
         spin_grundhoehe.setSuffix(" m")
         layout.addWidget(spin_grundhoehe)
 
+        if view is not None:
+            layout.addWidget(QLabel(
+                "Blickrichtung (View-Feld): {}\n"
+                "Die Punkt-Reihe wird automatisch an die "
+                "Foto-Ansicht angepasst (falls noetig gespiegelt), "
+                "BEVOR das Bild verankert wird.".format(view)
+            ))
+        elif view_hinweis is not None:
+            layout.addWidget(QLabel(view_hinweis))
+
         layout.addWidget(QLabel(
             "Danach: ANKER-MODUS (wie Georeferenzieren).\n"
             "1. Klick: Passpunkt im Punkt-Layer anklicken\n"
@@ -380,6 +476,11 @@ class RcProfilImporter:
         bildbreite_gesamt = xmin
         bildhoehe_gesamt = max(b["hoehe_m"] for b in bilder)
 
+        spiegel_vorab = self.view_spiegelung(punkte, view) if view else None
+
+        if spiegel_vorab is not None:
+            punkte = self.punkte_lr_spiegeln(punkte, spiegel_vorab)
+
         basis_punkte = self.stationierung_schaetzen(punkte)
         laenge = max(p["stationierung"] for p in basis_punkte)
 
@@ -406,6 +507,8 @@ class RcProfilImporter:
             "vy": 0.0,
             "anker": [],
             "transform": None,
+            "view": view,
+            "spiegel_vorab": spiegel_vorab,
             "profil_layer": list(profil_layer)
         }
 
@@ -458,6 +561,10 @@ class RcProfilImporter:
         gewaehlt = {"nr": None}
         marker = []
 
+        view = zustaende.get("view")
+        spiegel_vorab = zustaende.get("spiegel_vorab")
+        pp_kollinear = self.kollinearitaet_pruefen(pp_punkte)
+
         def marker_entfernen():
             while marker:
                 canvas.scene().removeItem(marker.pop())
@@ -482,6 +589,26 @@ class RcProfilImporter:
                     text += (
                         "\nWeitere Paare moeglich - oder 'Ausrichten' "
                         "klicken."
+                    )
+                if view is not None and spiegel_vorab is not None:
+                    text += (
+                        "\nBlickrichtung (View-Feld): {} - die "
+                        "Punkt-Reihe wurde automatisch an die Foto-Ansicht "
+                        "angepasst{}.".format(
+                            view,
+                            " (links/rechts gespiegelt)"
+                            if spiegel_vorab else ""
+                        )
+                    )
+                if pp_kollinear:
+                    text += (
+                        "\nWARNUNG: Die Passpunkte liegen fast auf "
+                        "einer Geraden - die Spiegelungs-Erkennung "
+                        "aus den Klicks kann mehrdeutig sein. "
+                        "Bei unerwartetem Ergebnis Passpunkte anklicken, "
+                        "die weiter auseinander liegen (verschiedene "
+                        "Hoehen), oder das View-Feld im Shapefile "
+                        "pflegen."
                     )
                 info.setText(text)
 
@@ -761,6 +888,55 @@ class RcProfilImporter:
             )
             neue_layer.append(layer)
         zustaende["profil_layer"] = neue_layer
+
+    @staticmethod
+    def punkte_lr_spiegeln(punkte, spiegeln):
+        if not spiegeln:
+            return punkte
+        n = len(punkte)
+        mx = sum(p["x"] for p in punkte) / n
+        my = sum(p["y"] for p in punkte) / n
+        sxx = sum((p["x"] - mx) ** 2 for p in punkte)
+        syy = sum((p["y"] - my) ** 2 for p in punkte)
+        sxy = sum((p["x"] - mx) * (p["y"] - my) for p in punkte)
+        theta = 0.5 * math.atan2(2 * sxy, sxx - syy)
+        dx, dy = math.cos(theta), math.sin(theta)
+        if dx < 0:
+            dx, dy = -dx, -dy
+        return [
+            {
+                "nr": p["nr"],
+                "x": p["x"] - 2.0 * (p["x"] - mx) * dx * dx
+                    - 2.0 * (p["y"] - my) * dx * dy,
+                "y": p["y"] - 2.0 * (p["x"] - mx) * dx * dy
+                    - 2.0 * (p["y"] - my) * dy * dy,
+                "z": p["z"],
+                "pp": p.get("pp", False)
+            }
+            for p in punkte
+        ]
+
+    @staticmethod
+    def kollinearitaet_pruefen(punkte):
+        if len(punkte) < 3:
+            return False
+        xs = [p["stationierung"] for p in punkte]
+        zs = [p["z"] for p in punkte]
+        bereich = max(xs) - min(xs)
+        if bereich < 1e-9:
+            return True
+        sx = sum(xs) / len(xs)
+        sz = sum(zs) / len(zs)
+        sxx = sum((x - sx) ** 2 for x in xs)
+        sxz = sum((x - sx) * (z - sz) for x, z in zip(xs, zs))
+        if sxx < 1e-12:
+            return True
+        steigung = sxz / sxx
+        max_abst = max(
+            abs(z - (sz + steigung * (x - sx)))
+            for x, z in zip(xs, zs)
+        )
+        return max_abst < 0.05
 
     def punkte_aktualisieren(self, basis_punkte, zustaende, crs):
         effektive = [
@@ -1076,6 +1252,18 @@ class RcProfilImporter:
                     "\n  HINWEIS: Restfehler > 2 cm - bitte "
                     "Anker-Klicks pruefen (Plausibilitaetspruefung "
                     "nach profileAAR)."
+                )
+        view = zustaende.get("view")
+        spiegel_vorab = zustaende.get("spiegel_vorab")
+        if view is not None:
+            msg += "\nBlickrichtung (View-Feld): {}".format(view)
+            if spiegel_vorab is not None:
+                msg += (
+                    " - Punkt-Reihe automatisch an die Foto-Ansicht "
+                    "angepasst (links/rechts {}) VOR dem Verankern.".format(
+                        "gespiegelt"
+                        if spiegel_vorab else "unveraendert"
+                    )
                 )
         msg += (
             "\nOrthobild-Ausrichtung: {}".format(
