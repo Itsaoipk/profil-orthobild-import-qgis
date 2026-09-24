@@ -341,12 +341,12 @@ class RcProfilImporter:
         layout.addWidget(spin_grundhoehe)
 
         spiegel_lr = QCheckBox(
-            "Bild UND Punkte gemeinsam spiegeln: "
+            "Vermessungspunkte spiegeln: "
             "links/rechts (an der Y-Achse)", dialog
         )
         layout.addWidget(spiegel_lr)
         spiegel_ou = QCheckBox(
-            "Bild UND Punkte gemeinsam spiegeln: "
+            "Vermessungspunkte spiegeln: "
             "oben/unten (an der X-Achse)", dialog
         )
         layout.addWidget(spiegel_ou)
@@ -374,8 +374,8 @@ class RcProfilImporter:
             raise Exception("Vorgang abgebrochen")
 
         grundhoehe = spin_grundhoehe.value()
-        gesamt_spiegel_lr = spiegel_lr.isChecked()
-        gesamt_spiegel_ou = spiegel_ou.isChecked()
+        spiegel_punkte_lr = spiegel_lr.isChecked()
+        spiegel_punkte_ou = spiegel_ou.isChecked()
 
         xmin = 0.0
         for bild in bilder:
@@ -391,12 +391,12 @@ class RcProfilImporter:
         bildhoehe_gesamt = max(b["hoehe_m"] for b in bilder)
 
         basis_punkte = self.stationierung_schaetzen(punkte)
-        if gesamt_spiegel_lr:
+        if spiegel_punkte_lr:
             for punkt in basis_punkte:
                 punkt["stationierung"] = (
                     bildbreite_gesamt - punkt["stationierung"]
                 )
-        if gesamt_spiegel_ou:
+        if spiegel_punkte_ou:
             for punkt in basis_punkte:
                 punkt["z"] = (
                     2.0 * grundhoehe + bildhoehe_gesamt - punkt["z"]
@@ -409,8 +409,7 @@ class RcProfilImporter:
         for bild in bilder:
             profil_layer.append(self.profil_layer_erzeugen(
                 bild["img_file"], bild["pixel_x"], bild["pixel_y"],
-                bild["xmin"], grundhoehe, bild["crs"],
-                gesamt_spiegel_lr, gesamt_spiegel_ou
+                bild["xmin"], grundhoehe, bild["crs"]
             ))
 
         if (
@@ -425,8 +424,8 @@ class RcProfilImporter:
             "laenge": laenge,
             "vx": 0.0,
             "vy": 0.0,
-            "gesamt_spiegel_lr": gesamt_spiegel_lr,
-            "gesamt_spiegel_ou": gesamt_spiegel_ou,
+            "spiegel_punkte_lr": spiegel_punkte_lr,
+            "spiegel_punkte_ou": spiegel_punkte_ou,
             "anker": [],
             "transform": None
         }
@@ -806,20 +805,6 @@ class RcProfilImporter:
         return pixel_x, pixel_y, zahlen[4], zahlen[5]
 
     @staticmethod
-    @staticmethod
-    def _breite_fuer_gt(img_file, pixel_x, spiegel_lr):
-        if not spiegel_lr:
-            return 0.0
-        from osgeo import gdal
-
-        src = gdal.Open(img_file)
-        if src is None:
-            return pixel_x
-        spalten = src.RasterXSize
-        src = None
-        return spalten * pixel_x
-
-    @staticmethod
     def bildhoehe(img_file, pixel_y):
         from osgeo import gdal
 
@@ -905,8 +890,7 @@ class RcProfilImporter:
 
     def profil_layer_erzeugen(
         self, img_file, pixel_x, pixel_y,
-        stationierung, grundhoehe, crs,
-        spiegel_lr=False, spiegel_ou=False
+        stationierung, grundhoehe, crs
     ):
         from osgeo import gdal
 
@@ -927,23 +911,13 @@ class RcProfilImporter:
         treiber = gdal.GetDriverByName("VRT")
         vrt = treiber.CreateCopy(vrt_pfad, src)
         hoehe_m = hoehe_px * pixel_y
-        gt_x = -pixel_x if spiegel_lr else pixel_x
-        gt_ursprung_x = (
-            stationierung + hoehe_m * 0.0 + self._breite_fuer_gt(
-                img_file, pixel_x, spiegel_lr
-            )
-        )
-        gt_y = pixel_y if spiegel_ou else -pixel_y
-        gt_ursprung_y = (
-            grundhoehe if spiegel_ou else grundhoehe + hoehe_m
-        )
         vrt.SetGeoTransform((
-            gt_ursprung_x,
-            gt_x,
+            stationierung,
+            pixel_x,
             0.0,
-            gt_ursprung_y,
+            grundhoehe + hoehe_m,
             0.0,
-            gt_y
+            -pixel_y
         ))
         vrt.FlushCache()
         vrt = None
@@ -1015,12 +989,13 @@ class RcProfilImporter:
                     "nach profileAAR)."
                 )
         spiegel_info = []
-        if zustaende.get("gesamt_spiegel_lr"):
+        if zustaende.get("spiegel_punkte_lr"):
             spiegel_info.append("links/rechts")
-        if zustaende.get("gesamt_spiegel_ou"):
+        if zustaende.get("spiegel_punkte_ou"):
             spiegel_info.append("oben/unten")
         msg += (
-            "\n\nGesamt-Spiegelung (Bild UND Punkte): {}\n".format(
+            "\n\nPunkt-Spiegelung (nur Vermessungspunkte, "
+            "Orthobild unveraendert): {}\n".format(
                 " + ".join(spiegel_info) if spiegel_info else "nein"
             )
             + "\nGrundhoehe: {:.3f} m\n".format(zustaende["grundhoehe"])
