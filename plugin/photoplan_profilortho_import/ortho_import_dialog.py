@@ -47,7 +47,7 @@ class OrthoImportDialog:
     def initGui(self):
 
         self.aktion = QAction(
-            "Profil-Ortho-Import starten (PhoToPlan/Asbuilt)",
+            "AutoCad/AsBuilt",
             self.iface.mainWindow()
         )
 
@@ -59,7 +59,7 @@ class OrthoImportDialog:
         )
 
         self.aktion_rc = QAction(
-            "RealityCapture-Orthobilder importieren",
+            "RealityCapture",
             self.iface.mainWindow()
         )
 
