@@ -1,10 +1,9 @@
 import math
 import os
 
-from qgis.PyQt.QtCore import QVariant, QTimer
+from qgis.PyQt.QtCore import QColor, QVariant, QTimer
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
@@ -27,7 +26,7 @@ from qgis.core import (
     QgsRectangle,
     QgsVectorLayer
 )
-from qgis.gui import QgsMapToolEmitPoint
+from qgis.gui import QgsMapToolEmitPoint, QgsVertexMarker
 
 from .rc_import import RcOrthoImporter
 
@@ -356,12 +355,13 @@ class RcProfilImporter:
         layout.addWidget(spin_grundhoehe)
 
         layout.addWidget(QLabel(
-            "Danach: ANKER-MODUS.\n"
-            "Du klickst 2-4 Passpunkte direkt im Orthobild an\n"
-            "(nacheinander, das Fenster sagt dir welcher dran ist).\n"
-            "Das Plugin richtet die Vermessung exakt danach aus -\n"
-            "Rotation, Massstab und Spiegelung werden automatisch\n"
-            "aus deinen Klicks berechnet."
+            "Danach: ANKER-MODUS (wie Georeferenzieren).\n"
+            "1. Klick: Passpunkt im Punkt-Layer anklicken\n"
+            "   (wird automatisch erkannt/snappt).\n"
+            "2. Klick: Stelle im Orthobild anklicken, wo der\n"
+            "   Passpunkt liegen soll.\n"
+            "Ab 3 Paaren: 'Ausrichten' - Rotation, Massstab und\n"
+            "Lage werden automatisch berechnet."
         ))
 
         button = QDialogButtonBox(
@@ -426,67 +426,127 @@ class RcProfilImporter:
 
     def anker_starten(self, basis_punkte, bilder, zustaende, crs):
         canvas = self.iface.mapCanvas()
-        pp_auswahl = [p for p in basis_punkte if p.get("pp")]
+        pp_punkte = [p for p in basis_punkte if p.get("pp")]
+        if not pp_punkte:
+            raise Exception(
+                "Keine Passpunkte gefunden - der Anker-Modus "
+                "benoetigt Passpunkte im Punkt-Layer."
+            )
+
+        vorheriges_werkzeug = canvas.mapTool()
 
         dialog = QDialog(None)
-        dialog.setWindowTitle("Anker: Passpunkte im Orthobild anklicken")
+        dialog.setWindowTitle("Anker: Passpunkte zuordnen")
         dialog.setModal(False)
         layout = QVBoxLayout(dialog)
         info = QLabel("")
+        info.setWordWrap(True)
         layout.addWidget(info)
-
-        combo = QComboBox(dialog)
-        for punkt in pp_auswahl:
-            combo.addItem(punkt["nr"], punkt["nr"])
-        layout.addWidget(QLabel(
-            "Welchen Passpunkt klickst du als naechstes an?"
-        ))
-        layout.addWidget(combo)
-
-        klicks = []
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel,
             parent=dialog
         )
-        buttons.button(QDialogButtonBox.Ok).setText("Fertig (min. 2 Klicks)")
+        buttons.button(QDialogButtonBox.Ok).setText("Ausrichten")
         buttons.button(QDialogButtonBox.Ok).setEnabled(False)
+        buttons.button(QDialogButtonBox.Cancel).setText("Abbrechen")
         layout.addWidget(buttons)
 
+        paare = []
+        phase = {"schritt": "passpunkt"}
+        gewaehlt = {"nr": None}
+        marker = []
+
+        def marker_entfernen():
+            while marker:
+                canvas.scene().removeItem(marker.pop())
+
         def info_aktualisieren():
-            if len(klicks) >= 2:
-                buttons.button(QDialogButtonBox.Ok).setEnabled(True)
-            if combo.count() == 0:
+            if phase["schritt"] == "bezugspunkt":
                 info.setText(
-                    "Alle Passpunkte angeklickt ({} Klicks).\n"
-                    "Jetzt 'Fertig' klicken.".format(len(klicks))
-                )
-                buttons.button(QDialogButtonBox.Ok).setEnabled(
-                    len(klicks) >= 2
+                    "Passpunkt '{}' gewaehlt.\n"
+                    "Klicke jetzt die Stelle im Orthobild an, an der "
+                    "dieser Passpunkt liegen soll.".format(gewaehlt["nr"])
                 )
             else:
-                info.setText(
-                    "Klicke jetzt Passpunkt '{}' an der richtigen "
-                    "Stelle im Orthobild an. Zoomen geht ganz "
-                    "normal mit der Karte.\nAngeklickt: {}.".format(
-                        combo.currentText(), len(klicks)
+                text = (
+                    "{}. Paar: Klicke einen Passpunkt im Punkt-Layer an "
+                    "(es wird automatisch auf den naechsten Passpunkt "
+                    "gesnappt).\n"
+                    "Zugeordnete Paare: {}.".format(
+                        len(paare) + 1, len(paare)
                     )
                 )
+                if len(paare) >= 3:
+                    text += (
+                        "\nWeitere Paare moeglich - oder 'Ausrichten' "
+                        "klicken."
+                    )
+                info.setText(text)
 
         def klick_verarbeiten(punkt):
-            if combo.count() == 0:
-                return
-            nr = combo.currentData()
-            klicks.append({"nr": nr, "x": punkt.x(), "y": punkt.y()})
-            index = combo.findData(nr)
-            combo.removeItem(index)
-            info_aktualisieren()
+            if phase["schritt"] == "passpunkt":
+                toleranz = max(
+                    canvas.mapUnitsPerPixel() * 15.0, 0.001
+                )
+                bester = None
+                beste_dist = toleranz
+                for p in pp_punkte:
+                    if any(
+                        paar["nr"] == p["nr"] for paar in paare
+                    ):
+                        continue
+                    dist = math.hypot(
+                        punkt.x() - p["stationierung"],
+                        punkt.y() - p["z"]
+                    )
+                    if dist < beste_dist:
+                        beste_dist = dist
+                        bester = p
+                if bester is None:
+                    info.setText(
+                        "Kein Passpunkt in der Naehe gefunden.\n"
+                        "Bitte naeher zoomen und direkt auf oder neben "
+                        "einen Passpunkt klicken."
+                    )
+                    return
+                gewaehlt["nr"] = bester["nr"]
+                phase["schritt"] = "bezugspunkt"
+                m = QgsVertexMarker(canvas)
+                m.setCenter(
+                    QgsPointXY(bester["stationierung"], bester["z"])
+                )
+                m.setColor(QColor(255, 0, 0))
+                m.setIconSize(8)
+                m.setPenWidth(2)
+                marker.append(m)
+                info_aktualisieren()
+            else:
+                paare.append({
+                    "nr": gewaehlt["nr"],
+                    "x": punkt.x(),
+                    "y": punkt.y()
+                })
+                m = QgsVertexMarker(canvas)
+                m.setCenter(punkt)
+                m.setColor(QColor(0, 120, 255))
+                m.setIconType(QgsVertexMarker.ICON_CROSS)
+                m.setIconSize(10)
+                m.setPenWidth(2)
+                marker.append(m)
+                gewaehlt["nr"] = None
+                phase["schritt"] = "passpunkt"
+                if len(paare) >= 3:
+                    buttons.button(QDialogButtonBox.Ok).setEnabled(True)
+                info_aktualisieren()
 
         werkzeug = AnkerKlickWerkzeug(canvas, klick_verarbeiten)
         canvas.setMapTool(werkzeug)
 
         def fertig():
-            zustaende["anker"] = list(klicks)
+            marker_entfernen()
+            canvas.setMapTool(vorheriges_werkzeug)
+            zustaende["anker"] = list(paare)
             dialog.close()
             self.punkte_aktualisieren(basis_punkte, zustaende, crs)
 
@@ -508,11 +568,13 @@ class RcProfilImporter:
             )
 
         def abbrechen():
+            marker_entfernen()
+            canvas.setMapTool(vorheriges_werkzeug)
             dialog.close()
 
         buttons.accepted.connect(fertig)
         buttons.rejected.connect(abbrechen)
-        dialog.resize(440, 200)
+        dialog.resize(480, 240)
         info_aktualisieren()
         dialog.show()
         dialog.raise_()
