@@ -27,6 +27,7 @@ from qgis.core import (
     QgsRasterTransparency,
     QgsRectangle,
     QgsSingleSymbolRenderer,
+    QgsVectorFileWriter,
     QgsVectorLayer
 )
 from qgis.gui import QgsMapToolEmitPoint, QgsVertexMarker
@@ -533,6 +534,7 @@ class RcProfilImporter:
         zustaende = {
             "grundhoehe": grundhoehe,
             "laenge": laenge,
+            "punkt_ordner": os.path.dirname(csv_datei) if csv_datei else None,
             "vx": 0.0,
             "vy": 0.0,
             "anker": [],
@@ -1252,7 +1254,47 @@ class RcProfilImporter:
         gruppe.addLayer(layer)
         return layer
 
+    def punkt_layer_speichern(self, zustaende):
+        ziel_ordner = zustaende.get("punkt_ordner")
+        if not ziel_ordner:
+            return ""
+        gespeichert = []
+        fehler = []
+        for name in (self.PP_LAYER_NAME, self.AUFMASS_LAYER_NAME):
+            layer_liste = QgsProject.instance().mapLayersByName(name)
+            if not layer_liste:
+                continue
+            layer = layer_liste[0]
+            basisname = name.replace(" ", "_").replace("\u00df", "ss")
+            pfad = os.path.join(ziel_ordner, basisname + ".shp")
+            for endung in (".shp", ".dbf", ".shx", ".prj", ".cpg", ".qix"):
+                alt = os.path.join(ziel_ordner, basisname + endung)
+                if os.path.isfile(alt):
+                    os.remove(alt)
+            options = QgsVectorFileWriter.SaveVectorOptions()
+            options.driverName = "ESRI Shapefile"
+            options.fileEncoding = "utf-8"
+            context = QgsProject.instance().transformContext()
+            fehler_code, _msg = QgsVectorFileWriter.writeAsVectorFormatV3(
+                layer, pfad, context, options
+            )
+            if fehler_code == QgsVectorFileWriter.NoError:
+                gespeichert.append(basisname + ".shp")
+            else:
+                fehler.append(basisname)
+        if fehler:
+            return (
+                "WARNUNG: Layer konnte nicht gespeichert werden: "
+                + ", ".join(fehler) + " - bitte manuell speichern.\n"
+            )
+        if gespeichert:
+            return "Gespeichert unter {}: {}\n".format(
+                ziel_ordner, ", ".join(gespeichert)
+            )
+        return ""
+
     def meldung_zeigen(self, bilder, basis_punkte, zustaende):
+        speicher_hinweis = self.punkt_layer_speichern(zustaende)
         transform = zustaende.get("transform")
         anker = zustaende.get("anker", [])
         msg = (
@@ -1315,7 +1357,8 @@ class RcProfilImporter:
             )
             + "Layer: 'Passpunkte' + 'Aufmass Profil' liegen "
             "ueber dem Orthobild.\n"
-            "Hinweis: Das Profil liegt als Pseudo-Koordinaten "
+            + speicher_hinweis
+            + "Hinweis: Das Profil liegt als Pseudo-Koordinaten "
             "im Kartenbild. Das Koordinatenraster-Plugin "
             "laeuft dort wie gewohnt drueber."
         )
