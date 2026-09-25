@@ -3,7 +3,13 @@
 > Diese Datei sichert den Stand und die offenen Punkte über Sitzungsgrenzen hinweg.
 > Falls eine Sitzung abbricht ("Session expired"): Diese Datei lesen und weitermachen.
 
-## Stand (Stand: v2.28 im PR, View-gesteuerte lr-Anpassung)
+## Stand (Stand: v2.29 im PR, Worldfile-Rotation erlaubt)
+
+**v2.29 = Rotation-Check gelockert (Fehlerfall aus `Testdaten/Rotation-Fehler Worldfile/`):**
+- Neue RC-Exports tragen die Box-Neigung als Rotation in der Worldfile (Beispiel Profil 5: Roll −1,865° → TFW-Zeile 2/3 ≠ 0, exakt +1,87° berechenbar). RC arbeitet korrekt, der alte Check brach zu Unrecht ab.
+- v2.29: pixel_x/y weiterhin via hypot (rotationssicher), Rotation wird zurueckgegeben; < 10° → Info im Parameter-Dialog + Diagnosezeile in der Abschlussmeldung; > 10° → Abbruch (Export-Mix-Verdacht).
+- Der Anker-Modus gleicht die Neigung automatisch aus (Fit-Rotation), keine Genauigkeitseinbusse.
+
 
 ### Repo 1: asbuilt-orthobild-import-qgis (dieses Repo)
 

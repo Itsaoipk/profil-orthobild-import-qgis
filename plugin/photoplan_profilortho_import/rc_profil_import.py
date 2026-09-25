@@ -396,7 +396,7 @@ class RcProfilImporter:
                     + ". Die Worldfile muss neben dem Orthobild liegen "
                     "und gleich heissen (z. B. Ortho.tif + Ortho.tfw)."
                 )
-            pixel_x, pixel_y, _origin_x, _origin_y = (
+            pixel_x, pixel_y, _origin_x, _origin_y, rotation = (
                 self.worldfile_lesen(worldfile)
             )
             crs = self.crs_fuer(img_file)
@@ -404,11 +404,25 @@ class RcProfilImporter:
                 "img_file": img_file,
                 "pixel_x": pixel_x,
                 "pixel_y": pixel_y,
-                "crs": crs
+                "crs": crs,
+                "rotation": rotation
             })
+
+        rotationen = [abs(b["rotation"]) for b in bilder]
+        if rotationen and max(rotationen) > 10.0:
+            raise Exception(
+                "Die Worldfile enthaelt eine kraeftige Rotation "
+                "(ueber 10 Grad). Das sieht nicht nach einem "
+                "Wand-Ortho aus - bitte pruefen, ob Worldfile "
+                "und Orthobild zusammenpassen."
+            )
 
         grundhoehe_standard = min(p["z"] for p in punkte)
         tiefster = min(punkte, key=lambda p: p["z"])
+
+        rotation_hinweis = max(
+            (abs(b["rotation"]), b["rotation"]) for b in bilder
+        )[1]
 
         dialog = QDialog(None)
         dialog.setWindowTitle("Profil-Parameter")
@@ -437,6 +451,17 @@ class RcProfilImporter:
             ))
         elif view_hinweis is not None:
             layout.addWidget(QLabel(view_hinweis))
+
+        if abs(rotation_hinweis) >= 0.05:
+            layout.addWidget(QLabel(
+                "Worldfile-Rotation: {:+.2f} Grad\n"
+                "(Die Reconstruction Region steht nicht achsparallel "
+                "im UTM-Raster - RC schreibt die Box-Neigung in die "
+                "Worldfile. Harmlos: Der Anker-Modus gleicht die "
+                "Neigung beim Ausrichten automatisch aus.)".format(
+                    rotation_hinweis
+                )
+            ))
 
         layout.addWidget(QLabel(
             "Danach: ANKER-MODUS (wie Georeferenzieren).\n"
@@ -1054,14 +1079,8 @@ class RcProfilImporter:
         pixel_y = math.hypot(c, d)
         if pixel_x <= 0 or pixel_y <= 0:
             raise Exception("Worldfile ungueltig: Pixelgroesse ist null.")
-        if abs(b) > 1e-12 or abs(c) > 1e-12:
-            raise Exception(
-                "Die Worldfile enthaelt eine Rotation "
-                "(Zeile 2/3 sind nicht null). RC-Profilbilder "
-                "sind achsparallel \u2013 bitte pruefen, ob Worldfile "
-                "und Orthobild zusammenpassen."
-            )
-        return pixel_x, pixel_y, zahlen[4], zahlen[5]
+        rotation_grad = math.degrees(math.atan2(b, a))
+        return pixel_x, pixel_y, zahlen[4], zahlen[5], rotation_grad
 
     @staticmethod
     def bildhoehe(img_file, pixel_y):
@@ -1274,6 +1293,9 @@ class RcProfilImporter:
             + "\nPunkt-Koordinaten: unveraendert "
             "(X = Stationierung, Y = Hoehe).\n"
             + "\nGrundhoehe: {:.3f} m\n".format(zustaende["grundhoehe"])
+            + "Worldfile-Rotation (groesste): {:+.2f} Grad\n".format(
+                max(b["rotation"] for b in bilder)
+            )
             + "Feinnachjustage (nur Orthobild verschoben, "
             "Punkte fest): X {:.0f} cm, Y {:.0f} cm\n\n".format(
                 zustaende["vx"] * 100, zustaende["vy"] * 100
