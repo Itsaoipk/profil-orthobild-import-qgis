@@ -20,11 +20,13 @@ from qgis.core import (
     QgsField,
     QgsGeometry,
     QgsLayerTreeLayer,
+    QgsMarkerSymbol,
     QgsPointXY,
     QgsProject,
     QgsRasterLayer,
     QgsRasterTransparency,
     QgsRectangle,
+    QgsSingleSymbolRenderer,
     QgsVectorLayer
 )
 from qgis.gui import QgsMapToolEmitPoint, QgsVertexMarker
@@ -43,7 +45,6 @@ class ProfilNachjustageDialog:
 
         dialog = QDialog(parent)
         dialog.setWindowTitle("Punkte auf dem Profil justieren")
-        dialog.setModal(False)
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel(
             "Karte frei bedienbar (zoomen/verschieben), "
@@ -171,6 +172,8 @@ class RcProfilImporter:
     GRUPPEN_NAME = "RC Profile"
     PP_LAYER_NAME = "Passpunkte"
     AUFMASS_LAYER_NAME = "Aufma\u00df Profil"
+    PP_FARBE = "255, 215, 0"
+    AUFMASS_FARBE = "0, 120, 255"
 
     def __init__(self, iface=None):
         self.iface = iface
@@ -424,7 +427,9 @@ class RcProfilImporter:
             (abs(b["rotation"]), b["rotation"]) for b in bilder
         )[1]
 
-        dialog = QDialog(None)
+        dialog = QDialog(
+            self.iface.mainWindow() if self.iface else None
+        )
         dialog.setWindowTitle("Profil-Parameter")
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel(
@@ -1130,9 +1135,9 @@ class RcProfilImporter:
             p for p in profil_punkte if not p.get("pp", False)
         ]
         erstellt = []
-        for name, punkte in (
-            (self.AUFMASS_LAYER_NAME, aufmass),
-            (self.PP_LAYER_NAME, passpunkte)
+        for name, punkte, farbe in (
+            (self.AUFMASS_LAYER_NAME, aufmass, self.AUFMASS_FARBE),
+            (self.PP_LAYER_NAME, passpunkte, self.PP_FARBE)
         ):
             if not punkte:
                 continue
@@ -1160,6 +1165,14 @@ class RcProfilImporter:
                 )
                 provider.addFeature(feat)
             layer.updateExtents()
+            symbol = QgsMarkerSymbol.createSimple({
+                "name": "circle",
+                "color": farbe,
+                "outline_color": "black",
+                "outline_width": "0.4",
+                "size": "2.2"
+            })
+            layer.setRenderer(QgsSingleSymbolRenderer(symbol))
             root = QgsProject.instance().layerTreeRoot()
             gruppe = root.findGroup(self.GRUPPEN_NAME)
             if gruppe is None:

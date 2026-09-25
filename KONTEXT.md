@@ -3,7 +3,12 @@
 > Diese Datei sichert den Stand und die offenen Punkte über Sitzungsgrenzen hinweg.
 > Falls eine Sitzung abbricht ("Session expired"): Diese Datei lesen und weitermachen.
 
-## Stand (Stand: v2.29 im PR, Worldfile-Rotation erlaubt)
+## Stand (Stand: v2.30 im PR, Punkt-Farben + Dialog-Parent)
+
+**v2.30 = Nutzerwunsch: fixe Punkt-Farben und Dialog-Hierarchie:**
+- Passpunkte immer GELB (255,215,0), Aufmass immer BLAU (0,120,255): QgsSingleSymbolRenderer mit QgsMarkerSymbol.createSimple direkt bei der Layer-Erzeugung in profil_punkt_layer_erzeugen - gilt automatisch auch fuer jede Neuerzeugung (Live-Nachjustage/Anker), da der Renderer mit dem Layer zusammen entsteht.
+- Profil-Parameter-Dialog: QDialog(None) -> QDialog(iface.mainWindow()) als Parent, damit das QGIS-Hauptfenster nicht hinter dem ersten Dialog verschwindet. Anker- und Justier-Dialog hatten bereits mainWindow als Parent.
+
 
 **v2.29 = Rotation-Check gelockert (Fehlerfall aus `Testdaten/Rotation-Fehler Worldfile/`):**
 - Neue RC-Exports tragen die Box-Neigung als Rotation in der Worldfile (Beispiel Profil 5: Roll −1,865° → TFW-Zeile 2/3 ≠ 0, exakt +1,87° berechenbar). RC arbeitet korrekt, der alte Check brach zu Unrecht ab.
