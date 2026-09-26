@@ -3,7 +3,7 @@
 > Diese Datei sichert den Stand und die offenen Punkte über Sitzungsgrenzen hinweg.
 > Falls eine Sitzung abbricht ("Session expired"): Diese Datei lesen und weitermachen.
 
-## Stand (Stand: v2.31 im PR, Layer-Speichern mit Ordner-Auswahl)
+## Stand (Stand: v2.31.1 im PR, Hotfix writeAsVectorFormatV3-Unpacking; v2.31 gemergt)
 
 **v2.31 = Nutzerwunsch: Temporaere Punkt-Layer als Shapefile sichern - NACHSCHAERFUNG: Ordner-Auswahl-Dialog statt automatischem Speichern (Nutzer wollte nicht, dass ungefragt in den Ordner der Punktquelle geschrieben wird):**
 
@@ -80,6 +80,8 @@ Plugin `ProfilKoordinatensystem`, Version **2.1.2** (main, alles gemergt).
 4. **Batch-Import mehrerer Profile**: Punktnummern kodieren Profil (`PR_5_PP_21` → Profil 5), aus dem Namen parsbar (profileAAR bräuchte ein eigenes Feld).
 
 ## Gelernte Lektionen (nicht wiederholen!)
+
+1a. **QgsVectorFileWriter.writeAsVectorFormatV3** gibt je nach QGIS-Version ein Tupel mit 2 ODER 3 Werten zurueck (QGIS 3.44: (Fehlercode, Fehlermeldung, Dateiname)) - nie fest entpacken, immer per Index [0] auf den Fehlercode zugreifen.
 
 1. **QVariant** kommt aus `qgis.PyQt.QtCore`, nicht `qgis.core`.
 2. **QgsRectangle**: `combineExtentWith`, nicht `combineWith` (QGIS-3-API).

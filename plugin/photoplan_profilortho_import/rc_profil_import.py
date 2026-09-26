@@ -1284,9 +1284,10 @@ class RcProfilImporter:
             options.driverName = "ESRI Shapefile"
             options.fileEncoding = "utf-8"
             context = QgsProject.instance().transformContext()
-            fehler_code, _msg = QgsVectorFileWriter.writeAsVectorFormatV3(
+            ergebnis_schreiben = QgsVectorFileWriter.writeAsVectorFormatV3(
                 layer, pfad, context, options
             )
+            fehler_code = ergebnis_schreiben[0]
             if fehler_code == QgsVectorFileWriter.NoError:
                 gespeichert.append(basisname + ".shp")
             else:
