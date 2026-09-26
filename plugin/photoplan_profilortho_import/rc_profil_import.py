@@ -5,6 +5,7 @@ from qgis.PyQt.QtCore import Qt, QVariant, QTimer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
+    QFileDialog,
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
@@ -1255,9 +1256,17 @@ class RcProfilImporter:
         return layer
 
     def punkt_layer_speichern(self, zustaende):
-        ziel_ordner = zustaende.get("punkt_ordner")
+        vorschlag = zustaende.get("punkt_ordner")
+        ziel_ordner = QFileDialog.getExistingDirectory(
+            self.iface.mainWindow() if self.iface else None,
+            "Ordner fuer die Shapefiles waehlen",
+            vorschlag or ""
+        )
         if not ziel_ordner:
-            return ""
+            return "Speichern abgebrochen - Layer bleiben als "
+            "Temporaerlayer im Projekt.\n"
+        if vorschlag and os.path.abspath(ziel_ordner) != os.path.abspath(vorschlag):
+            zustaende["punkt_ordner"] = ziel_ordner
         gespeichert = []
         fehler = []
         for name in (self.PP_LAYER_NAME, self.AUFMASS_LAYER_NAME):

@@ -3,14 +3,15 @@
 > Diese Datei sichert den Stand und die offenen Punkte über Sitzungsgrenzen hinweg.
 > Falls eine Sitzung abbricht ("Session expired"): Diese Datei lesen und weitermachen.
 
-## Stand (Stand: v2.31 im PR, automatisches Layer-Speichern)
+## Stand (Stand: v2.31 im PR, Layer-Speichern mit Ordner-Auswahl)
 
-**v2.31 = Nutzerwunsch: Temporaere Punkt-Layer automatisch als Shapefile sichern:**
-- punkt_layer_speichern() in meldung_zeigen() vor der Abschlussmeldung: schreibt 'Passpunkte' + 'Aufmass Profil' als SHP in den Ordner der Punktquelle (writeAsVectorFormatV3, ESRI Shapefile, UTF-8).
-- Vorhandene SHP + Sidecar-Dateien (.dbf/.shx/.prj/.cpg/.qix) werden vorher geloescht (sauberes Ueberschreiben).
-- Fehlerfall -> Warnzeile in der Abschlussmeldung statt Absturz; ohne Punkt_ordner (Flaechen-Modus) kein Speichern.
+**v2.31 = Nutzerwunsch: Temporaere Punkt-Layer als Shapefile sichern - NACHSCHAERFUNG: Ordner-Auswahl-Dialog statt automatischem Speichern (Nutzer wollte nicht, dass ungefragt in den Ordner der Punktquelle geschrieben wird):**
+
+- punkt_layer_speichern() in meldung_zeigen() vor der Abschlussmeldung: Ordner-Auswahl-Dialog (QFileDialog.getExistingDirectory, Parent = Hauptfenster), Vorschlag = Ordner der Punktquelle. Nutzer entscheidet, wo 'Passpunkte' + 'Aufmass Profil' als SHP landen (writeAsVectorFormatV3, ESRI Shapefile, UTF-8).
+- Abbrechen im Dialog ist sicher: Layer bleiben als Temporaerlayer im Projekt, Hinweiszeile in der Abschlussmeldung.
+- Vorhandene SHP + Sidecar-Dateien (.dbf/.shx/.prj/.cpg/.qix) werden vorher geloescht (sauberes Ueberschreiben) - nur im GEWAEHLTEN Ordner.
+- Fehlerfall -> Warnzeile in der Abschlussmeldung statt Absturz; ohne Punktquelle (Flaechen-Modus) startet der Dialog im Projektordner.
 - Gespeichert werden die finalen Koordinaten (nach Feinnachjustage).
-
 
 **v2.30 = Nutzerwunsch: fixe Punkt-Farben und Dialog-Hierarchie:**
 - Passpunkte immer GELB (255,215,0), Aufmass immer BLAU (0,120,255): QgsSingleSymbolRenderer mit QgsMarkerSymbol.createSimple direkt bei der Layer-Erzeugung in profil_punkt_layer_erzeugen - gilt automatisch auch fuer jede Neuerzeugung (Live-Nachjustage/Anker), da der Renderer mit dem Layer zusammen entsteht.
