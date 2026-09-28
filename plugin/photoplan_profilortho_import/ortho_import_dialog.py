@@ -43,6 +43,7 @@ class OrthoImportDialog:
         self.iface = iface
         self.aktion = None
         self.aktion_rc = None
+        self.aktion_speichern = None
 
     def initGui(self):
 
@@ -70,9 +71,23 @@ class OrthoImportDialog:
             self.aktion_rc
         )
 
+        self.aktion_speichern = QAction(
+            "Temporäre Layer als GeoPackage speichern",
+            self.iface.mainWindow()
+        )
+
+        self.aktion_speichern.triggered.connect(self.speichern)
+
+        self.iface.addPluginToMenu(
+            "Profil_Ortho_Import",
+            self.aktion_speichern
+        )
+
     def unload(self):
 
-        for aktion in (self.aktion, self.aktion_rc):
+        for aktion in (
+            self.aktion, self.aktion_rc, self.aktion_speichern
+        ):
             if aktion:
                 self.iface.removePluginMenu(
                     "Profil_Ortho_Import",
@@ -80,6 +95,18 @@ class OrthoImportDialog:
                 )
         self.aktion = None
         self.aktion_rc = None
+        self.aktion_speichern = None
+
+    def speichern(self):
+        try:
+            from .layer_speichern import temporaere_layer_speichern
+            temporaere_layer_speichern("Profil_Ortho_Import")
+        except Exception as fehler:
+            QMessageBox.critical(
+                None,
+                "Profil_Ortho_Import",
+                str(fehler)
+            )
 
     def run_rc(self):
         try:
