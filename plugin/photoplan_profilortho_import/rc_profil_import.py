@@ -196,6 +196,8 @@ class RcProfilImporter:
             pass
         return "unbekannt"
 
+    z_feld_hinweis = None
+
     def punkte_quelle_lesen(self, pfad):
         if pfad.lower().endswith(".shp"):
             return self.shapefile_lesen(pfad)
@@ -298,6 +300,49 @@ class RcProfilImporter:
                 "Im Shapefile wurde kein Hoehenfeld gefunden "
                 "(erwartet: Z, oHoehe oder eHoehe)."
             )
+        feld_org_z = None
+        for name in feld_namen:
+            if name.lower() == "org_z":
+                feld_org_z = name
+                break
+        erste_zeile = next(iter(layer.getFeatures()), None)
+        z_hinweis = None
+        if erste_zeile is not None:
+            try:
+                z_probe = float(erste_zeile[feld_z])
+            except (TypeError, ValueError):
+                z_probe = None
+            if z_probe is not None and z_probe > 100000.0:
+                org_z_probe = None
+                if feld_org_z is not None:
+                    try:
+                        org_z_probe = float(erste_zeile[feld_org_z])
+                    except (TypeError, ValueError):
+                        org_z_probe = None
+                if org_z_probe is not None and org_z_probe <= 100000.0:
+                    z_hinweis = (
+                        "Hinweis: Das Hoehenfeld '{}' enthaelt Grosswerte "
+                        "(bis {:.1f}, vermutlich Hochwerte, typisch fuer "
+                        "transformierte profileAAR-Datensaetze wie '*_mod'). "
+                        "Es wurde automatisch das Feld '{}' mit der "
+                        "Original-Hoehe verwendet.".format(
+                            feld_z, z_probe, feld_org_z
+                        )
+                    )
+                    feld_z = feld_org_z
+                else:
+                    raise Exception(
+                        "Im Hoehenfeld '{}' steht der Wert {:.1f} - das "
+                        "sieht nach einer Koordinate (Rechts/Hoch) aus, "
+                        "nicht nach einer Hoehe in m. Ein brauchbares "
+                        "Feld 'org_z' (Original-Hoehe, profileAAR-Export) "
+                        "wurde nicht gefunden. Bitte ein Feld mit der "
+                        "echten Hoehe verwenden (Z, oHoehe, eHoehe oder "
+                        "org_z). Vorsicht bei bereits transformierten "
+                        "Datensaetzen (z. B. '*_mod')!".format(
+                            feld_z, z_probe
+                        )
+                    )
         punkte = []
         for feature in layer.getFeatures():
             geom = feature.geometry()
@@ -328,6 +373,7 @@ class RcProfilImporter:
                 "pp": "_PP_" in nr.upper()
             })
         layer = None
+        RcProfilImporter.z_feld_hinweis = z_hinweis
         return punkte
 
     @staticmethod
@@ -1306,6 +1352,7 @@ class RcProfilImporter:
     def meldung_zeigen(self, bilder, basis_punkte, zustaende):
         speicher_hinweis = self.punkt_layer_speichern(zustaende)
         transform = zustaende.get("transform")
+        z_hinweis = RcProfilImporter.z_feld_hinweis
         anker = zustaende.get("anker", [])
         msg = (
             "RealityCapture Profil-Import fuer QGIS, Version {}\n\n".format(
@@ -1368,6 +1415,7 @@ class RcProfilImporter:
             + "Layer: 'Passpunkte' + 'Aufmass Profil' liegen "
             "ueber dem Orthobild.\n"
             + speicher_hinweis
+            + (z_hinweis + "\n" if z_hinweis else "")
             + "Hinweis: Das Profil liegt als Pseudo-Koordinaten "
             "im Kartenbild. Das Koordinatenraster-Plugin "
             "laeuft dort wie gewohnt drueber."
