@@ -461,12 +461,27 @@ class RcProfilImporter:
 
         rotationen = [abs(b["rotation"]) for b in bilder]
         if rotationen and max(rotationen) > 10.0:
-            raise Exception(
+            antwort = QMessageBox.question(
+                None,
+                "RealityCapture Profil-Import",
                 "Die Worldfile enthaelt eine kraeftige Rotation "
-                "(ueber 10 Grad). Das sieht nicht nach einem "
-                "Wand-Ortho aus - bitte pruefen, ob Worldfile "
-                "und Orthobild zusammenpassen."
+                "(maximal {:+.2f} Grad). Das kann auf einen "
+                "Export-Mix (Worldfile passt nicht zum Orthobild) "
+                "hindeuten.\n\n"
+                "Der Anker-Modus gleicht eine Rotation automatisch "
+                "aus - Fortsetzen ist moeglich.\n\n"
+                "Mit 'Yes' fortfahren, mit 'No' abbrechen.".format(
+                    max(b["rotation"] for b in bilder)
+                ),
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No
             )
+            if antwort != QMessageBox.Yes:
+                raise Exception(
+                    "Abgebrochen: Die Worldfile-Rotation (ueber "
+                    "10 Grad) wurde nicht bestaetigt. Bitte pruefen, "
+                    "ob Worldfile und Orthobild zusammenpassen."
+                )
 
         grundhoehe_standard = min(p["z"] for p in punkte)
         tiefster = min(punkte, key=lambda p: p["z"])
