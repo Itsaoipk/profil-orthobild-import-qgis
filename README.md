@@ -4,6 +4,16 @@ QGIS-Plugin **Profil_Ortho_Import** mit zwei Zweigen: Import von RealityCapture-
 Orthobildern als senkrechte Profile (X = Stationierung, Y = Höhe) inklusive
 Vermessungspunkten **und** der PhoToPlan/AutoCAD-Import (PPB/PRK).
 
+## Vorbereitung der Punktquelle (Shapefile)
+
+Die importierte Shapefile muss **wie fuer profileAAR vorbereitet** sein - also das **Original-Vermessungs-Shapefile** mit zusaetzlichem **View-Feld**:
+
+- **Niemals** profileAAR-Exporte (`*_mod`, `*_PP`) importieren: Diese sind von profileAAR bereits in die Profilansicht transformiert. Das Plugin kippt die Punkte selbst - ein zweites Mal Kippen wuerde die Abstaende verzerren (nachgemessen: bis 12 cm Abweichung). Der Import bricht bei erkanntem profileAAR-Schema (x/y/z/org_z/distance/was_used/point_no) mit entsprechender Meldung ab.
+- Das Shapefile benoetigt mindestens: Punktgeometrie, Hoehenfeld (`Z`, `z_wert`, `oHoehe` oder `eHoehe`) mit der echten Hoehe, Punktnummer-Feld (`Punkt_ID`/`PunktID`/`point_no`/...), Passpunkte mit `_PP_` im Namen (min. 2).
+- **View-Feld** (empfohlen, wie bei profileAAR): Spalte `View` mit der Himmelsrichtung des Beobachterstandorts ("view from ...") als Text **N, E, S oder W** - bestimmt, in welche Richtung die Punktkette im Profil laeuft (N/E und S/W sind 180-Grad-Paare; bei NE-SW-Profilen ist E oder S gleichwertig). Fehlt das Feld oder enthaelt es ungueltige Werte (z. B. Zahlen), entscheidet der Klick-Anker allein - der Import funktioniert, nur die automatische Links/Rechts-Anpassung entfaellt.
+- Beispiel-Attributtabelle (nach profileAAR-Handbuch): `z-Wert | Sektionsnummer | view | use` - z. B. `110.462 | 1 | E | 1`.
+
+
 ## Inhalt
 
 | Pfad | Beschreibung |

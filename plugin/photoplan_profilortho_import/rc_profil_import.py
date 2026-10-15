@@ -399,7 +399,29 @@ class RcProfilImporter:
                 })
         return punkte
 
+    @staticmethod
+    def profileaar_export_erkannt(pfad):
+        if not pfad.lower().endswith(".shp"):
+            return False
+        layer = QgsVectorLayer(pfad, "tachy_tmp_guard", "ogr")
+        if not layer.isValid():
+            return False
+        namen = [n.lower() for n in layer.fields().names()]
+        layer = None
+        kern = ("x", "y", "z", "org_z", "distance", "was_used", "point_no")
+        return all(n in namen for n in kern)
+
     def ausfuehren(self, img_files, csv_datei):
+        if self.profileaar_export_erkannt(csv_datei):
+            raise Exception(
+                "profileAAR-Export erkannt (Schema x/y/z/org_z/distance/"
+                "was_used/point_no, z. B. '*_mod'). Diese Datei wurde von "
+                "profileAAR bereits in die Profilansicht transformiert. "
+                "Der Import wuerde ein zweites Mal kippen - Abstaende "
+                "waeren verzerrt (nachgemessen: bis 12 cm Abweichung). "
+                "Bitte das Original-Vermessungs-Shapefile verwenden "
+                "(vorbereitet wie fuer profileAAR: mit View-Feld N/E/S/W)."
+            )
         alle_punkte = self.punkte_quelle_lesen(csv_datei)
         if not alle_punkte:
             raise Exception(
