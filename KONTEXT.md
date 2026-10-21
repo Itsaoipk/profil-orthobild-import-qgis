@@ -3,7 +3,19 @@
 > Diese Datei sichert den Stand und die offenen Punkte über Sitzungsgrenzen hinweg.
 > Falls eine Sitzung abbricht ("Session expired"): Diese Datei lesen und weitermachen.
 
-## Stand (Stand: v2.32 im PR, Shapefile ohne Passpunkt-Beschriftung; v2.31.1 gemergt)
+## Stand (Stand: v2.33 im PR, interaktive Feinjustage; v2.32 im PR offen)
+
+**v2.33 = Nutzerwunsch: interaktives Feinjustage-Werkzeug statt Spinbox-Dialog + Nachjustage nach abgeschlossenem Import:**
+- NEU `OrthoFeinjustage` (ersetzt ProfilNachjustageDialog komplett): Interaktives Werkzeug wie QGIS-Georeferenzieren, aber OHNE Skalierung und Punkte bleiben fix.
+  - Modus VERSCHIEBEN: 2 Klicks (von -> nach), addiert auf vx/vy.
+  - Modus DREHEN: 3 Klicks (Drehpunkt, Referenzmarke im Bild, Zielpunkt) -> reine Drehung um den Pivot (Affine-Komposition, Massstab unveraendert), zaehlt in zustaende['fein_dreh'].
+  - Modus KARTE BEDIENEN: Zoom/Pan zwischendurch (QgsMapToolPan).
+  - 'Zuruecksetzen' stellt Snapshot beim Oeffnen wieder her; 'Fertig' uebernimmt.
+  - Live-Status: Verschiebung X/Y in cm + Fein-Drehung in Grad.
+- NACHJUSTAGE: RcProfilImporter.letzte_sitzung speichert bilder/basis_punkte/zustaende nach dem Import; neuer Menueeintrag 'Feinjustage Orthobild (letzter Import)' (ortho_import_dialog.py, aktion_feinjustage + run_feinjustage) oeffnet das Werkzeug erneut - kein Bildimport noetig. Gueltig fuer die QGIS-Sitzung.
+- Abschlussmeldung zeigt jetzt auch die Fein-Drehung und den Nachjustage-Menuepfad.
+- Verifiziert: Dreh-Affine haelt Pivot fix, 3-Klick-Drehung trifft Ziel exakt (1e-12), Skalierung bleibt erhalten.
+
 
 **v2.32 = Nutzerwunsch-Problem: Shapefile, dessen Attributtabelle keine beschrifteten Passpunkte enthaelt, fuehrte zum Abbruch ('Keine Passpunkte gefunden (_PP_)'):**
 - Ursache: PP-Erkennung lief ausschliesslich ueber '_PP_' in der Punktnummer; fehlendes/leeres Nummernfeld -> alle nr leer -> Exception.

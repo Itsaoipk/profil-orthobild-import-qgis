@@ -43,6 +43,8 @@ class OrthoImportDialog:
         self.iface = iface
         self.aktion = None
         self.aktion_rc = None
+        self.aktion_feinjustage = None
+        self.profil_importer = None
 
     def initGui(self):
 
@@ -70,9 +72,23 @@ class OrthoImportDialog:
             self.aktion_rc
         )
 
+        self.aktion_feinjustage = QAction(
+            "Feinjustage Orthobild (letzter Import)",
+            self.iface.mainWindow()
+        )
+
+        self.aktion_feinjustage.triggered.connect(self.run_feinjustage)
+
+        self.iface.addPluginToMenu(
+            "Profil_Ortho_Import",
+            self.aktion_feinjustage
+        )
+
     def unload(self):
 
-        for aktion in (self.aktion, self.aktion_rc):
+        for aktion in (
+            self.aktion, self.aktion_rc, self.aktion_feinjustage
+        ):
             if aktion:
                 self.iface.removePluginMenu(
                     "Profil_Ortho_Import",
@@ -106,10 +122,27 @@ class OrthoImportDialog:
 
             if csv_datei:
                 importer = RcProfilImporter(self.iface)
+                self.profil_importer = importer
                 importer.ausfuehren(img_files, csv_datei)
             else:
                 importer = RcOrthoImporter(self.iface)
                 importer.ausfuehren_mit_bildern(img_files)
+        except Exception as fehler:
+            QMessageBox.critical(
+                None,
+                "RealityCapture Ortho-Import",
+                str(fehler)
+            )
+
+    def run_feinjustage(self):
+        try:
+            if self.profil_importer is None:
+                raise Exception(
+                    "Kein vorheriger Profil-Import in dieser QGIS-"
+                    "Sitzung. Bitte zuerst einen RealityCapture-"
+                    "Profil-Import durchfuehren."
+                )
+            self.profil_importer.feinjustage_letzen_import()
         except Exception as fehler:
             QMessageBox.critical(
                 None,
