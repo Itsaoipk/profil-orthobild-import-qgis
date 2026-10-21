@@ -1,15 +1,12 @@
 import math
 import os
 
-from qgis.PyQt.QtCore import Qt, QVariant, QTimer
+from qgis.PyQt.QtCore import Qt, QVariant
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
-    QCheckBox,
-    QFileDialog,
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
-    QGridLayout,
     QLabel,
     QMessageBox,
     QPushButton,
@@ -31,127 +28,258 @@ from qgis.core import (
     QgsVectorFileWriter,
     QgsVectorLayer
 )
-from qgis.gui import QgsMapToolEmitPoint, QgsVertexMarker
+from qgis.gui import QgsMapToolEmitPoint, QgsMapToolPan, QgsVertexMarker
 
 from .rc_import import RcOrthoImporter
 
 
-class ProfilNachjustageDialog:
-
-    SCHRITT = 0.01
+class OrthoFeinjustage:
+    """Interaktive Feinjustage des Orthobilds: verschieben und drehen,
+    bewusst OHNE Skalierung (wie das Georeferenzier-Werkzeug von QGIS,
+    aber die Vermessungspunkte bleiben immer an ihrer exakten Position).
+    Nach dem Import jederzeit wieder aufrufbar (Menueintrag), solange
+    die QGIS-Sitzung laeuft."""
 
     @staticmethod
-    def nachjustieren(geaendert, abgeschlossen, parent=None):
+    def dreh_affin(px, py, theta):
+        c, s = math.cos(theta), math.sin(theta)
+        return (
+            c, -s, px - c * px + s * py,
+            s, c, py - s * px - c * py
+        )
 
-        zustand = {"vx": 0.0, "vy": 0.0}
+    @staticmethod
+    def komponieren(outer, inner):
+        a1, b1, c1, d1, e1, f1 = outer
+        a2, b2, c2, d2, e2, f2 = inner
+        return (
+            a1 * a2 + b1 * d2,
+            a1 * b2 + b1 * e2,
+            a1 * c2 + b1 * f2 + c1,
+            d1 * a2 + e1 * d2,
+            d1 * b2 + e1 * e2,
+            d1 * c2 + e1 * f2 + f1
+        )
 
-        dialog = QDialog(parent)
-        dialog.setWindowTitle("Punkte auf dem Profil justieren")
+    @staticmethod
+    def starten(importer, bilder, zustaende, abgeschlossen=None):
+        iface = importer.iface
+        canvas = iface.mapCanvas() if iface else None
+        if canvas is None or zustaende.get("transform") is None:
+            QMessageBox.information(
+                None,
+                "Orthobild feinjustieren",
+                "Es liegt keine Ausrichtung vor (weniger als 2 Anker-"
+                "Paare) - eine Feinjustage ist nicht moeglich."
+            )
+            if abgeschlossen:
+                abgeschlossen()
+            return None
+        transform = zustaende["transform"]
+
+        snapshot = {
+            "affine": transform["affine"],
+            "rotation_grad": transform.get("rotation_grad", 0.0),
+            "vx": zustaende.get("vx", 0.0),
+            "vy": zustaende.get("vy", 0.0),
+            "fein_dreh": zustaende.get("fein_dreh", 0.0)
+        }
+
+        vorheriges_werkzeug = canvas.mapTool()
+
+        dialog = QDialog(iface.mainWindow() if iface else None)
+        dialog.setWindowFlags(
+            dialog.windowFlags() | Qt.WindowStaysOnTopHint
+        )
+        dialog.setWindowTitle("Orthobild feinjustieren")
+        dialog.setModal(False)
         layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel(
-            "Karte frei bedienbar (zoomen/verschieben), "
-            "w\u00e4hrend dieses Fenster offen ist.\n"
-            "ORTHOBILD feinjustieren - die Vermessungspunkte "
-            "bleiben immer an ihrer exakten Position\n"
-            "(X = Stationierung, Y = Hoehe).\n"
-            "Pfeile: 1 Klick = 1 cm (gedr\u00fcckt halten = wiederholt).\n"
-            "Passt alles: einfach 'OK' klicken."
-        ))
+        info = QLabel("")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        status = QLabel("")
+        status.setWordWrap(True)
+        layout.addWidget(status)
 
-        spin_x = QDoubleSpinBox(dialog)
-        spin_x.setRange(-1000.0, 1000.0)
-        spin_x.setDecimals(2)
-        spin_x.setSingleStep(1.0)
-        spin_x.setSuffix(" cm")
-        layout.addWidget(QLabel("Orthobild verschieben X (Stationierung):"))
-        layout.addWidget(spin_x)
+        modus = {"wert": "verschieben"}
+        klicks = []
+        marker = []
 
-        spin_y = QDoubleSpinBox(dialog)
-        spin_y.setRange(-1000.0, 1000.0)
-        spin_y.setDecimals(2)
-        spin_y.setSingleStep(1.0)
-        spin_y.setSuffix(" cm")
-        layout.addWidget(QLabel("Orthobild verschieben Y (H\u00f6he):"))
-        layout.addWidget(spin_y)
+        def marker_entfernen():
+            while marker:
+                canvas.scene().removeItem(marker.pop())
 
+        def klicks_zuruecksetzen():
+            del klicks[:]
+            marker_entfernen()
 
-        kreuz = QGridLayout()
-        pfeile = {}
-        for name, zeichen in (
-            ("links", "\u25c0"), ("rechts", "\u25b6"),
-            ("oben", "\u25b2"), ("unten", "\u25bc")
+        def status_aktualisieren():
+            status.setText(
+                "Aktuell: Verschiebung X {:+.1f} cm, Y {:+.1f} cm, "
+                "Fein-Drehung {:+.2f} Grad.\n"
+                "Die Vermessungspunkte bleiben immer an ihrer exakten "
+                "Position - nur das Orthobild wird angepasst.".format(
+                    zustaende.get("vx", 0.0) * 100.0,
+                    zustaende.get("vy", 0.0) * 100.0,
+                    zustaende.get("fein_dreh", 0.0)
+                )
+            )
+
+        def neu_zeichnen():
+            importer.orthobild_ersetzen(
+                bilder, transform, zustaende,
+                zustaende.get("vx", 0.0), zustaende.get("vy", 0.0)
+            )
+            status_aktualisieren()
+
+        def info_aktualisieren():
+            if modus["wert"] == "verschieben":
+                if not klicks:
+                    info.setText(
+                        "VERSCHIEBEN, 1. Klick: im Orthobild den Punkt "
+                        "anklicken, von dem verschoben werden soll."
+                    )
+                else:
+                    info.setText(
+                        "VERSCHIEBEN, 2. Klick: Zielposition anklicken - "
+                        "das Orthobild wandert genau um diese Strecke."
+                    )
+            elif modus["wert"] == "drehen":
+                if not klicks:
+                    info.setText(
+                        "DREHEN, 1. Klick: Drehpunkt (Drehzentrum) im "
+                        "Orthobild anklicken."
+                    )
+                elif len(klicks) == 1:
+                    info.setText(
+                        "DREHEN, 2. Klick: einen markanten Punkt im "
+                        "Orthobild anklicken (die Referenzmarke)."
+                    )
+                else:
+                    info.setText(
+                        "DREHEN, 3. Klick: anklicken, wohin die Referenz-"
+                        "marke wandern soll. Es wird NUR gedreht - der "
+                        "Massstab bleibt unveraendert."
+                    )
+            else:
+                info.setText(
+                    "Karte bedienen: zoomen und verschieben. Danach "
+                    "oben einen Justier-Modus waehlen."
+                )
+
+        def klick_verarbeiten(punkt):
+            if modus["wert"] == "karte":
+                return
+            m = QgsVertexMarker(canvas)
+            m.setCenter(punkt)
+            m.setColor(
+                QColor(255, 0, 0) if not klicks
+                else QColor(0, 120, 255)
+            )
+            m.setIconSize(8)
+            m.setPenWidth(2)
+            marker.append(m)
+            klicks.append(punkt)
+            geaendert = False
+            if modus["wert"] == "verschieben" and len(klicks) == 2:
+                von, zu = klicks
+                zustaende["vx"] = (
+                    zustaende.get("vx", 0.0) + zu.x() - von.x()
+                )
+                zustaende["vy"] = (
+                    zustaende.get("vy", 0.0) + zu.y() - von.y()
+                )
+                geaendert = True
+            elif modus["wert"] == "drehen" and len(klicks) == 3:
+                pivot, von, zu = klicks
+                w_von = math.atan2(
+                    von.y() - pivot.y(), von.x() - pivot.x()
+                )
+                w_zu = math.atan2(
+                    zu.y() - pivot.y(), zu.x() - pivot.x()
+                )
+                theta = w_zu - w_von
+                transform["affine"] = OrthoFeinjustage.komponieren(
+                    OrthoFeinjustage.dreh_affin(
+                        pivot.x(), pivot.y(), theta
+                    ),
+                    transform["affine"]
+                )
+                transform["rotation_grad"] = (
+                    transform.get("rotation_grad", 0.0)
+                    + math.degrees(theta)
+                )
+                zustaende["fein_dreh"] = (
+                    zustaende.get("fein_dreh", 0.0)
+                    + math.degrees(theta)
+                )
+                geaendert = True
+            klicks_zuruecksetzen()
+            if geaendert:
+                neu_zeichnen()
+            info_aktualisieren()
+
+        werkzeug = AnkerKlickWerkzeug(canvas, klick_verarbeiten)
+        pan_werkzeug = QgsMapToolPan(canvas)
+        canvas.setMapTool(werkzeug)
+
+        def modus_wechseln(wert):
+            modus["wert"] = wert
+            klicks_zuruecksetzen()
+            canvas.setMapTool(
+                pan_werkzeug if wert == "karte" else werkzeug
+            )
+            info_aktualisieren()
+
+        for wert, text in (
+            ("verschieben", "Verschieben (2 Klicks)"),
+            ("drehen", "Drehen (3 Klicks)"),
+            ("karte", "Karte bedienen (Zoom/Pan)")
         ):
-            pfeil = QPushButton(zeichen)
-            pfeil.setFixedSize(48, 36)
-            pfeile[name] = pfeil
-        kreuz.addWidget(pfeile["oben"], 0, 1)
-        kreuz.addWidget(pfeile["links"], 1, 0)
-        kreuz.addWidget(pfeile["rechts"], 1, 2)
-        kreuz.addWidget(pfeile["unten"], 2, 1)
-        layout.addLayout(kreuz)
-
-        def ausloesen():
-            spin_x.blockSignals(True)
-            spin_x.setValue(zustand["vx"] * 100.0)
-            spin_x.blockSignals(False)
-            spin_y.blockSignals(True)
-            spin_y.setValue(zustand["vy"] * 100.0)
-            spin_y.blockSignals(False)
-            geaendert(zustand["vx"], zustand["vy"])
-
-        def verschieben(dx, dy):
-            zustand["vx"] = round(zustand["vx"] + dx, 4)
-            zustand["vy"] = round(zustand["vy"] + dy, 4)
-            ausloesen()
-
-        def auto_wiederholung(pfeil, dx, dy):
-            timer = QTimer(pfeil)
-            timer.setInterval(100)
-
-            def gedrueckt():
-                verschieben(dx, dy)
-                timer.start()
-
-            pfeil.pressed.connect(gedrueckt)
-            pfeil.released.connect(timer.stop)
-
-        auto_wiederholung(pfeile["links"], -ProfilNachjustageDialog.SCHRITT, 0.0)
-        auto_wiederholung(pfeile["rechts"], ProfilNachjustageDialog.SCHRITT, 0.0)
-        auto_wiederholung(pfeile["oben"], 0.0, ProfilNachjustageDialog.SCHRITT)
-        auto_wiederholung(pfeile["unten"], 0.0, -ProfilNachjustageDialog.SCHRITT)
-
-        def x_geaendert(wert):
-            zustand["vx"] = wert / 100.0
-            geaendert(zustand["vx"], zustand["vy"])
-
-        def y_geaendert(wert):
-            zustand["vy"] = wert / 100.0
-            geaendert(zustand["vx"], zustand["vy"])
-
-        spin_x.valueChanged.connect(x_geaendert)
-        spin_y.valueChanged.connect(y_geaendert)
+            knopf = QPushButton(text, dialog)
+            knopf.setCheckable(True)
+            knopf.setAutoExclusive(True)
+            knopf.clicked.connect(
+                lambda _=False, w=wert: modus_wechseln(w)
+            )
+            layout.addWidget(knopf)
+            if wert == "verschieben":
+                knopf.setChecked(True)
 
         button = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel,
             parent=dialog
         )
+        button.button(QDialogButtonBox.Ok).setText("Fertig")
+        button.button(QDialogButtonBox.Cancel).setText(
+            "Zuruecksetzen"
+        )
+        layout.addWidget(button)
 
         def ok():
             dialog.close()
-            abgeschlossen()
 
-        def abbrechen():
-            zustand["vx"] = 0.0
-            zustand["vy"] = 0.0
-            geaendert(0.0, 0.0)
+        def zuruecksetzen():
+            transform["affine"] = snapshot["affine"]
+            transform["rotation_grad"] = snapshot["rotation_grad"]
+            zustaende["vx"] = snapshot["vx"]
+            zustaende["vy"] = snapshot["vy"]
+            zustaende["fein_dreh"] = snapshot["fein_dreh"]
+            neu_zeichnen()
             dialog.close()
-            abgeschlossen()
+
+        def geschlossen():
+            marker_entfernen()
+            canvas.setMapTool(vorheriges_werkzeug)
+            if abgeschlossen:
+                abgeschlossen()
 
         button.accepted.connect(ok)
-        button.rejected.connect(abbrechen)
-        layout.addWidget(button)
-        dialog.resize(380, 430)
-
+        button.rejected.connect(zuruecksetzen)
+        dialog.finished.connect(geschlossen)
+        dialog.resize(480, 420)
+        status_aktualisieren()
+        info_aktualisieren()
         dialog.show()
         dialog.raise_()
         dialog.activateWindow()
@@ -180,6 +308,7 @@ class RcProfilImporter:
     def __init__(self, iface=None):
         self.iface = iface
         self.dialog = None
+        self.letzte_sitzung = None
 
     @staticmethod
     def plugin_version():
@@ -863,24 +992,19 @@ class RcProfilImporter:
             marker_entfernen()
             canvas.setMapTool(vorheriges_werkzeug)
             self.anker_werkzeug = None
-            dialog.close()
 
             parent = self.iface.mainWindow()
-
-            def geaendert(vx, vy):
-                zustaende["vx"] = vx
-                zustaende["vy"] = vy
-                if zustaende["transform"] is not None:
-                    self.orthobild_ersetzen(
-                        bilder, zustaende["transform"],
-                        zustaende, vx, vy
-                    )
 
             def abgeschlossen():
                 self.meldung_zeigen(bilder, basis_punkte, zustaende)
 
-            self.dialog = ProfilNachjustageDialog.nachjustieren(
-                geaendert, abgeschlossen, parent
+            self.letzte_sitzung = {
+                "bilder": bilder,
+                "basis_punkte": basis_punkte,
+                "zustaende": zustaende
+            }
+            self.dialog = OrthoFeinjustage.starten(
+                self, bilder, zustaende, abgeschlossen
             )
 
         def abbrechen():
@@ -896,6 +1020,27 @@ class RcProfilImporter:
         dialog.show()
         dialog.raise_()
         dialog.activateWindow()
+
+    def feinjustage_letzen_import(self):
+        if not self.letzte_sitzung:
+            raise Exception(
+                "Kein vorheriger Profil-Import in dieser QGIS-Sitzung. "
+                "Bitte zuerst einen RealityCapture-Profil-Import "
+                "durchfuehren."
+            )
+        if self.dialog is not None:
+            self.dialog.raise_()
+            self.dialog.activateWindow()
+            return
+        sitzung = self.letzte_sitzung
+        self.dialog = OrthoFeinjustage.starten(
+            self, sitzung["bilder"], sitzung["zustaende"]
+        )
+        if self.dialog is None:
+            raise Exception(
+                "Feinjustage nicht moeglich: Es liegt keine "
+                "Ausrichtung vor (weniger als 2 Anker-Paare)."
+            )
 
     @staticmethod
     def aehnlichkeit_fitten(quelle, ziel):
@@ -1452,10 +1597,15 @@ class RcProfilImporter:
             + "Worldfile-Rotation (groesste): {:+.2f} Grad\n".format(
                 max(b["rotation"] for b in bilder)
             )
-            + "Feinnachjustage (nur Orthobild verschoben, "
-            "Punkte fest): X {:.0f} cm, Y {:.0f} cm\n\n".format(
-                zustaende["vx"] * 100, zustaende["vy"] * 100
+            + "Feinnachjustage (nur Orthobild verschoben/gedreht, "
+            "Punkte fest): X {:.0f} cm, Y {:.0f} cm, "
+            "Drehung {:+.2f} Grad\n".format(
+                zustaende["vx"] * 100,
+                zustaende["vy"] * 100,
+                zustaende.get("fein_dreh", 0.0)
             )
+            + "Nachjustieren: Menue Profil_Ortho_Import -> "
+            "'Feinjustage Orthobild (letzter Import)'\n\n"
             + "Layer: 'Passpunkte' + 'Aufmass Profil' liegen "
             "ueber dem Orthobild.\n"
             + speicher_hinweis
