@@ -26,14 +26,117 @@ from qgis.core import (
     QgsRectangle,
     QgsSingleSymbolRenderer,
     QgsVectorFileWriter,
-    QgsVectorLayer
+    QgsVectorLayer,
+    QgsWkbTypes
 )
-from qgis.gui import QgsMapToolEmitPoint, QgsMapToolPan, QgsVertexMarker
+from qgis.gui import (
+    QgsMapTool,
+    QgsMapToolEmitPoint,
+    QgsMapToolPan,
+    QgsRubberBand,
+    QgsVertexMarker
+)
 
 from .rc_import import RcOrthoImporter
 
 
+class OrthoFeinjustageDrag(QgsMapTool):
+    """Drag-Werkzeug fuer die Feinjustage: Verschieben per
+    Gummiband-Drag (druecken -> ziehen -> loslassen), Drehen per
+    Pivot-Drag (Drehpunkt anklicken, dann Referenzmarke an die
+    Zielposition ziehen). Mit Live-Vorschau (QgsRubberBand)."""
+
+    def __init__(self, canvas, verschiebe_rueckruf, dreh_rueckruf):
+        QgsMapTool.__init__(self, canvas)
+        self.verschiebe_rueckruf = verschiebe_rueckruf
+        self.dreh_rueckruf = dreh_rueckruf
+        self.modus = "verschieben"
+        self.drag_aktiv = False
+        self.start_punkt = None
+        self.pivot = None
+        self.band = None
+        self.setCursor(Qt.CrossCursor)
+
+    def band_erzeugen(self):
+        if self.band is None:
+            self.band = QgsRubberBand(
+                self.canvas(), QgsWkbTypes.LineGeometry
+            )
+            self.band.setColor(QColor(255, 0, 0, 200))
+            self.band.setWidth(2)
+            self.band.setLineStyle(Qt.DashLine)
+        return self.band
+
+    def band_leeren(self):
+        if self.band is not None:
+            self.band.reset(QgsWkbTypes.LineGeometry)
+
+    def band_entfernen(self):
+        if self.band is not None:
+            self.canvas().scene().removeItem(self.band)
+            self.band = None
+
+    def canvasPressEvent(self, event):
+        punkt = self.toMapCoordinates(event.pos())
+        self.drag_aktiv = True
+        self.start_punkt = punkt
+        if self.modus == "verschieben":
+            self.band_erzeugen()
+            self.band_leeren()
+            self.band.addPoint(punkt)
+        else:
+            if self.pivot is None:
+                self.pivot = punkt
+                self.band_erzeugen()
+                self.band_leeren()
+                self.band.addPoint(punkt)
+            else:
+                self.band_leeren()
+                self.band.addPoint(self.pivot)
+                self.band.addPoint(punkt)
+
+    def canvasMoveEvent(self, event):
+        if not self.drag_aktiv or self.start_punkt is None:
+            return
+        punkt = self.toMapCoordinates(event.pos())
+        if self.modus == "verschieben":
+            self.band_leeren()
+            self.band.addPoint(self.start_punkt)
+            self.band.addPoint(punkt)
+        elif self.pivot is not None:
+            self.band_leeren()
+            self.band.addPoint(self.pivot)
+            self.band.addPoint(self.start_punkt)
+            self.band.addPoint(punkt)
+
+    def canvasReleaseEvent(self, event):
+        if not self.drag_aktiv:
+            return
+        punkt = self.toMapCoordinates(event.pos())
+        self.drag_aktiv = False
+        try:
+            if (
+                self.modus == "verschieben"
+                and self.start_punkt is not None
+            ):
+                self.verschiebe_rueckruf(self.start_punkt, punkt)
+            elif self.modus == "drehen" and self.pivot is not None:
+                self.dreh_rueckruf(self.pivot, self.start_punkt, punkt)
+                self.pivot = None
+        finally:
+            self.band_leeren()
+            self.start_punkt = None
+
+    def deactivate(self):
+        self.band_entfernen()
+        self.drag_aktiv = False
+        self.start_punkt = None
+        self.pivot = None
+        QgsMapTool.deactivate(self)
+
+
 class OrthoFeinjustage:
+
     """Interaktive Feinjustage des Orthobilds: verschieben und drehen,
     bewusst OHNE Skalierung (wie das Georeferenzier-Werkzeug von QGIS,
     aber die Vermessungspunkte bleiben immer an ihrer exakten Position).
@@ -102,16 +205,6 @@ class OrthoFeinjustage:
         layout.addWidget(status)
 
         modus = {"wert": "verschieben"}
-        klicks = []
-        marker = []
-
-        def marker_entfernen():
-            while marker:
-                canvas.scene().removeItem(marker.pop())
-
-        def klicks_zuruecksetzen():
-            del klicks[:]
-            marker_entfernen()
 
         def status_aktualisieren():
             status.setText(
@@ -134,64 +227,42 @@ class OrthoFeinjustage:
 
         def info_aktualisieren():
             if modus["wert"] == "verschieben":
-                if not klicks:
-                    info.setText(
-                        "VERSCHIEBEN, 1. Klick: im Orthobild den Punkt "
-                        "anklicken, von dem verschoben werden soll."
-                    )
-                else:
-                    info.setText(
-                        "VERSCHIEBEN, 2. Klick: Zielposition anklicken - "
-                        "das Orthobild wandert genau um diese Strecke."
-                    )
+                info.setText(
+                    "VERSCHIEBEN: Im Orthobild an einer Stelle DRUECKEN, "
+                    "mit gehaltener Taste an die Zielposition ZIEHEN "
+                    "(rote Gummischnur folgt dem Cursor) und LOSLASSEN - "
+                    "das Orthobild wandert genau um diese Strecke."
+                )
             elif modus["wert"] == "drehen":
-                if not klicks:
-                    info.setText(
-                        "DREHEN, 1. Klick: Drehpunkt (Drehzentrum) im "
-                        "Orthobild anklicken."
-                    )
-                elif len(klicks) == 1:
-                    info.setText(
-                        "DREHEN, 2. Klick: einen markanten Punkt im "
-                        "Orthobild anklicken (die Referenzmarke)."
-                    )
-                else:
-                    info.setText(
-                        "DREHEN, 3. Klick: anklicken, wohin die Referenz-"
-                        "marke wandern soll. Es wird NUR gedreht - der "
-                        "Massstab bleibt unveraendert."
-                    )
+                info.setText(
+                    "DREHEN: 1. Klick legt den DREHPUNKT fest.\n"
+                    "2. Drag: markanten Bildpunkt (Referenzmarke) "
+                    "anklicken und an die Zielposition ziehen - es wird "
+                    "NUR gedreht (rotes Gummiband folgt dem Cursor), "
+                    "der Massstab bleibt unveraendert."
+                )
             else:
                 info.setText(
                     "Karte bedienen: zoomen und verschieben. Danach "
                     "oben einen Justier-Modus waehlen."
                 )
 
-        def klick_verarbeiten(punkt):
-            if modus["wert"] == "karte":
-                return
-            m = QgsVertexMarker(canvas)
-            m.setCenter(punkt)
-            m.setColor(
-                QColor(255, 0, 0) if not klicks
-                else QColor(0, 120, 255)
+        def ausnahme_anzeigen(titel, fehler):
+            QMessageBox.critical(
+                dialog, "Orthobild feinjustieren",
+                "{}: {}".format(titel, fehler)
             )
-            m.setIconSize(8)
-            m.setPenWidth(2)
-            marker.append(m)
-            klicks.append(punkt)
-            geaendert = False
-            if modus["wert"] == "verschieben" and len(klicks) == 2:
-                von, zu = klicks
-                zustaende["vx"] = (
-                    zustaende.get("vx", 0.0) + zu.x() - von.x()
-                )
-                zustaende["vy"] = (
-                    zustaende.get("vy", 0.0) + zu.y() - von.y()
-                )
-                geaendert = True
-            elif modus["wert"] == "drehen" and len(klicks) == 3:
-                pivot, von, zu = klicks
+
+        def verschieben(von, zu):
+            try:
+                zustaende["vx"] = zustaende.get("vx", 0.0) + zu.x() - von.x()
+                zustaende["vy"] = zustaende.get("vy", 0.0) + zu.y() - von.y()
+                neu_zeichnen()
+            except Exception as fehler:
+                ausnahme_anzeigen("Verschieben fehlgeschlagen", fehler)
+
+        def drehen(pivot, von, zu):
+            try:
                 w_von = math.atan2(
                     von.y() - pivot.y(), von.x() - pivot.x()
                 )
@@ -199,6 +270,8 @@ class OrthoFeinjustage:
                     zu.y() - pivot.y(), zu.x() - pivot.x()
                 )
                 theta = w_zu - w_von
+                if abs(theta) < 1e-9:
+                    return
                 transform["affine"] = OrthoFeinjustage.komponieren(
                     OrthoFeinjustage.dreh_affin(
                         pivot.x(), pivot.y(), theta
@@ -213,27 +286,25 @@ class OrthoFeinjustage:
                     zustaende.get("fein_dreh", 0.0)
                     + math.degrees(theta)
                 )
-                geaendert = True
-            klicks_zuruecksetzen()
-            if geaendert:
                 neu_zeichnen()
-            info_aktualisieren()
+            except Exception as fehler:
+                ausnahme_anzeigen("Drehen fehlgeschlagen", fehler)
 
-        werkzeug = AnkerKlickWerkzeug(canvas, klick_verarbeiten)
+        werkzeug = OrthoFeinjustageDrag(canvas, verschieben, drehen)
         pan_werkzeug = QgsMapToolPan(canvas)
         canvas.setMapTool(werkzeug)
 
         def modus_wechseln(wert):
             modus["wert"] = wert
-            klicks_zuruecksetzen()
+            werkzeug.modus = wert
             canvas.setMapTool(
                 pan_werkzeug if wert == "karte" else werkzeug
             )
             info_aktualisieren()
 
         for wert, text in (
-            ("verschieben", "Verschieben (2 Klicks)"),
-            ("drehen", "Drehen (3 Klicks)"),
+            ("verschieben", "Verschieben (Gummischnur-Drag)"),
+            ("drehen", "Drehen (Drehpunkt + Ziel-Drag)"),
             ("karte", "Karte bedienen (Zoom/Pan)")
         ):
             knopf = QPushButton(text, dialog)
@@ -269,15 +340,15 @@ class OrthoFeinjustage:
             dialog.close()
 
         def geschlossen():
-            marker_entfernen()
             canvas.setMapTool(vorheriges_werkzeug)
+            importer.dialog = None
             if abgeschlossen:
                 abgeschlossen()
 
         button.accepted.connect(ok)
         button.rejected.connect(zuruecksetzen)
         dialog.finished.connect(geschlossen)
-        dialog.resize(480, 420)
+        dialog.resize(480, 440)
         status_aktualisieren()
         info_aktualisieren()
         dialog.show()

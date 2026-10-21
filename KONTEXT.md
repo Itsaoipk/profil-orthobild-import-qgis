@@ -3,7 +3,15 @@
 > Diese Datei sichert den Stand und die offenen Punkte über Sitzungsgrenzen hinweg.
 > Falls eine Sitzung abbricht ("Session expired"): Diese Datei lesen und weitermachen.
 
-## Stand (Stand: v2.33 im PR, interaktive Feinjustage; v2.32 im PR offen)
+## Stand (Stand: v2.34 im PR, Feinjustage als Drag-Werkzeug mit Gummiband; v2.33 im PR #44)
+
+**v2.34 = Nutzerwunsch-Problem: Feinjustage-Fenster erschien, aber 'es tut sich nichts' - kein sichtbares Feedback, keine Verschiebung:**
+- Ursache: Klick-Werkzeug (nur canvasReleaseEvent) ohne Vorschau; stille Ausnahmen blieben unsichtbar.
+- NEU OrthoFeinjustageDrag (QgsMapTool mit canvasPressEvent/MoveEvent/ReleaseEvent): Verschieben per Gummiband-Drag (druecken -> rote Gummischnur folgt dem Cursor -> loslassen wendet an). Drehen: 1. Klick = Drehpunkt, 2. Drag = Referenzmarke an Ziel ziehen (Gummiband Pivot->Start->Cursor, reine Drehung).
+- Fehler in Rueckrufen werden jetzt als QMessageBox sichtbar (vorher stille Exception).
+- Lifecycle-Fix: importer.dialog = None im finished-Handler, damit die Menue-Nachjustage nach Dialog-Ende wieder startet.
+- Version 2.33 -> 2.34.
+
 
 **v2.33 = Nutzerwunsch: interaktives Feinjustage-Werkzeug statt Spinbox-Dialog + Nachjustage nach abgeschlossenem Import:**
 - NEU `OrthoFeinjustage` (ersetzt ProfilNachjustageDialog komplett): Interaktives Werkzeug wie QGIS-Georeferenzieren, aber OHNE Skalierung und Punkte bleiben fix.
