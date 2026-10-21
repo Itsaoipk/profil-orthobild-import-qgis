@@ -191,6 +191,7 @@ class OrthoFeinjustage:
         vorheriges_werkzeug = canvas.mapTool()
 
         dialog = QDialog(iface.mainWindow() if iface else None)
+        dialog.setAttribute(Qt.WA_DeleteOnClose, True)
         dialog.setWindowFlags(
             dialog.windowFlags() | Qt.WindowStaysOnTopHint
         )
@@ -322,10 +323,13 @@ class OrthoFeinjustage:
             parent=dialog
         )
         button.button(QDialogButtonBox.Ok).setText("Fertig")
-        button.button(QDialogButtonBox.Cancel).setText(
-            "Zuruecksetzen"
-        )
+        button.button(QDialogButtonBox.Cancel).setText("Schliessen")
         layout.addWidget(button)
+
+        reset_knopf = QPushButton(
+            "Zuruecksetzen (Justage verwerfen)", dialog
+        )
+        layout.addWidget(reset_knopf)
 
         def ok():
             dialog.close()
@@ -337,16 +341,20 @@ class OrthoFeinjustage:
             zustaende["vy"] = snapshot["vy"]
             zustaende["fein_dreh"] = snapshot["fein_dreh"]
             neu_zeichnen()
-            dialog.close()
 
-        def geschlossen():
-            canvas.setMapTool(vorheriges_werkzeug)
+        reset_knopf.clicked.connect(zuruecksetzen)
+
+        def geschlossen(*_args):
+            try:
+                canvas.setMapTool(vorheriges_werkzeug)
+            except Exception:
+                pass
             importer.dialog = None
             if abgeschlossen:
                 abgeschlossen()
 
         button.accepted.connect(ok)
-        button.rejected.connect(zuruecksetzen)
+        button.rejected.connect(dialog.close)
         dialog.finished.connect(geschlossen)
         dialog.resize(480, 440)
         status_aktualisieren()
@@ -918,6 +926,14 @@ class RcProfilImporter:
         buttons.button(QDialogButtonBox.Ok).setText("Ausrichten")
         buttons.button(QDialogButtonBox.Ok).setEnabled(False)
         buttons.button(QDialogButtonBox.Cancel).setText("Abbrechen")
+
+        karte_knopf = QPushButton("Karte bedienen (Zoom/Pan)", dialog)
+        karte_knopf.setCheckable(True)
+        karte_knopf.setToolTip(
+            "Umschalten: Karte zoomen/verschieben, ohne Passpunkt-"
+            "Paare zu setzen. Zum Klicken wieder ausschalten."
+        )
+        layout.addWidget(karte_knopf)
         layout.addWidget(buttons)
 
         paare = []
@@ -1035,7 +1051,16 @@ class RcProfilImporter:
         self.anker_werkzeug = AnkerKlickWerkzeug(
             canvas, klick_verarbeiten
         )
+        anker_pan_werkzeug = QgsMapToolPan(canvas)
         canvas.setMapTool(self.anker_werkzeug)
+
+        def karte_modus(an):
+            if an:
+                canvas.setMapTool(anker_pan_werkzeug)
+            else:
+                canvas.setMapTool(self.anker_werkzeug)
+
+        karte_knopf.toggled.connect(karte_modus)
 
         def fertig():
             if len(paare) < 2:
@@ -1063,6 +1088,9 @@ class RcProfilImporter:
             marker_entfernen()
             canvas.setMapTool(vorheriges_werkzeug)
             self.anker_werkzeug = None
+            buttons.button(QDialogButtonBox.Ok).setEnabled(False)
+            buttons.button(QDialogButtonBox.Cancel).setEnabled(False)
+            dialog.close()
 
             parent = self.iface.mainWindow()
 

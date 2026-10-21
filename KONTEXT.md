@@ -3,7 +3,14 @@
 > Diese Datei sichert den Stand und die offenen Punkte über Sitzungsgrenzen hinweg.
 > Falls eine Sitzung abbricht ("Session expired"): Diese Datei lesen und weitermachen.
 
-## Stand (Stand: v2.34 im PR, Feinjustage als Drag-Werkzeug mit Gummiband; v2.33 im PR #44)
+## Stand (Stand: v2.35 im PR, Fenster-Fallen im Anker- + Feinjustage-Dialog gefixt; v2.34 in PR #45)
+
+**v2.35 = Nutzerwunsch-Problem: 'Circle-Gefangen' zwischen Anker- und Feinjustage-Fenster, beide nicht richtig weg zu kriegen:**
+- Fix 1: fertig() (Ausrichten) schliesst den Anker-Dialog jetzt (dialog.close + Buttons deaktiviert). Vorher blieb das Fenster offen, weitere Kartenklicks sammelten weiter PP-Paare -> man 'kreiste' zwischen den Fenstern.
+- Fix 2: Feinjustage - Cancel/Esc/X schliesst jetzt NUR (button.rejected -> dialog.close). 'Zuruecksetzen (Justage verwerfen)' ist ein separater PushButton - kein versehentliches Verwerfen mehr beim Schliessen.
+- Fix 3: Feinjustage-Dialog mit WA_DeleteOnClose -> keine Zombie-Instanz; geschlossen() mit try/except um canvas.setMapTool (Canvas kann bei QGIS-Bedarf weg sein).
+- Fix 4: Anker-Dialog hat jetzt Toggle 'Karte bedienen (Zoom/Pan)' (QgsMapToolPan) - Karte zoomen/verschieben ohne PP-Paar-Klicks; fuer PP-Klicken wieder ausschalten.
+
 
 **v2.34 = Nutzerwunsch-Problem: Feinjustage-Fenster erschien, aber 'es tut sich nichts' - kein sichtbares Feedback, keine Verschiebung:**
 - Ursache: Klick-Werkzeug (nur canvasReleaseEvent) ohne Vorschau; stille Ausnahmen blieben unsichtbar.
