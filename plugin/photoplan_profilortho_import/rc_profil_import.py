@@ -197,8 +197,10 @@ class RcProfilImporter:
         return "unbekannt"
 
     z_feld_hinweis = None
+    namen_hinweis = None
 
     def punkte_quelle_lesen(self, pfad):
+        RcProfilImporter.namen_hinweis = None
         if pfad.lower().endswith(".shp"):
             return self.shapefile_lesen(pfad)
         return self.csv_lesen(pfad)
@@ -291,10 +293,18 @@ class RcProfilImporter:
             klein = name.lower()
             if klein in (
                 "punkt_id", "punktid", "p_nr", "punktnummer", "id",
-                "point_no"
+                "point_no", "name", "punktname", "label", "nr"
             ):
                 feld_nr = name
                 break
+        feld_nr_leer = False
+        if feld_nr is not None:
+            for feature in layer.getFeatures():
+                wert = feature[feld_nr]
+                if wert is not None and str(wert).strip() != "":
+                    break
+            else:
+                feld_nr_leer = True
         if feld_z is None:
             raise Exception(
                 "Im Shapefile wurde kein Hoehenfeld gefunden "
@@ -305,6 +315,20 @@ class RcProfilImporter:
             if name.lower() == "org_z":
                 feld_org_z = name
                 break
+        nummer_hint = 1
+        namen_hintweis = None
+        if feld_nr is None or feld_nr_leer:
+            namen_hintweis = (
+                "Hinweis: Die Attributtabelle enthaelt kein beschriftetes "
+                "Punktnummern-Feld{}. Die Punkte wurden automatisch "
+                "durchnummeriert (P_1, P_2, ...). Passpunkt- Kennungen "
+                "( '_PP_' im Namen) koennen so nicht erkannt werden - "
+                "im Anker-Fenster kannst du stattdessen beliebig 2-4 "
+                "Punkte anklicken.".format(
+                    " (Feld '{}' ist komplett leer)".format(feld_nr)
+                    if feld_nr_leer else ""
+                )
+            )
         erste_zeile = next(iter(layer.getFeatures()), None)
         z_hinweis = None
         if erste_zeile is not None:
@@ -349,10 +373,11 @@ class RcProfilImporter:
             if geom is None or geom.isEmpty():
                 continue
             punkt = geom.asPoint()
-            nr = feature[feld_nr] if feld_nr else ""
+            nr = feature[feld_nr] if feld_nr and not feld_nr_leer else ""
             if nr is None:
                 nr = ""
-            nr = str(nr)
+            nr = str(nr).strip() or "P_{}".format(nummer_hint)
+            nummer_hint += 1
             z_wert = float(feature[feld_z])
             if z_wert > 100000.0:
                 raise Exception(
@@ -374,6 +399,7 @@ class RcProfilImporter:
             })
         layer = None
         RcProfilImporter.z_feld_hinweis = z_hinweis
+        RcProfilImporter.namen_hinweis = namen_hintweis
         return punkte
 
     @staticmethod
@@ -454,10 +480,32 @@ class RcProfilImporter:
             )
 
         if not any(p.get("pp") for p in punkte):
-            raise Exception(
-                "Keine Passpunkte gefunden (Punktnummer mit '_PP_'). "
-                "Der Anker-Modus benoetigt mindestens 2 Passpunkte."
+            antwort = QMessageBox.question(
+                None,
+                "RealityCapture Profil-Import",
+                "In der Punktquelle wurde kein Passpunkt erkannt "
+                "(Kennung '_PP_' in der Punktnummer fehlt - typisch, "
+                "wenn die Attributtabelle nicht beschriftet ist).\n\n"
+                "Fortsetzen im Fallback-Modus? Dann gelten ALLE Punkte "
+                "als Anker-Kandidaten: Du klickst im Anker-Fenster "
+                "beliebige 2-4 gut verteilte Punkte an und ordnest sie "
+                "im Orthobild zu. Nicht angeklickte Punkte landen wie "
+                "gewohnt im Layer 'Aufmass Profil'.\n\n"
+                "Mit 'Yes' fortfahren, mit 'No' abbrechen.",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No
             )
+            if antwort != QMessageBox.Yes:
+                raise Exception(
+                    "Abgebrochen: Keine Passpunkte gefunden "
+                    "(Punktnummer mit '_PP_'). Der Anker-Modus "
+                    "benoetigt mindestens 2 Passpunkte."
+                )
+            for p in punkte:
+                p["pp"] = True
+            self.alle_punkte_anker = True
+        else:
+            self.alle_punkte_anker = False
 
         bilder = []
         for img_file in img_files:
@@ -795,6 +843,10 @@ class RcProfilImporter:
             zustaende["anker"] = list(paare)
             zustaende["vx"] = 0.0
             zustaende["vy"] = 0.0
+            if getattr(self, "alle_punkte_anker", False):
+                geklickt = {paar["nr"] for paar in paare}
+                for p in basis_punkte:
+                    p["pp"] = p["nr"] in geklickt
 
             transform_bild = self.bild_an_punkte_fitten(
                 basis_punkte, paare, bilder, zustaende["grundhoehe"]
@@ -1453,6 +1505,8 @@ class RcProfilImporter:
             "ueber dem Orthobild.\n"
             + speicher_hinweis
             + (z_hinweis + "\n" if z_hinweis else "")
+            + (RcProfilImporter.namen_hinweis + "\n"
+               if RcProfilImporter.namen_hinweis else "")
             + "Hinweis: Das Profil liegt als Pseudo-Koordinaten "
             "im Kartenbild. Das Koordinatenraster-Plugin "
             "laeuft dort wie gewohnt drueber."

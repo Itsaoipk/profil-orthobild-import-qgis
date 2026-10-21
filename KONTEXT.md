@@ -3,7 +3,14 @@
 > Diese Datei sichert den Stand und die offenen Punkte über Sitzungsgrenzen hinweg.
 > Falls eine Sitzung abbricht ("Session expired"): Diese Datei lesen und weitermachen.
 
-## Stand (Stand: v2.31.1 im PR, Hotfix writeAsVectorFormatV3-Unpacking; v2.31 gemergt)
+## Stand (Stand: v2.32 im PR, Shapefile ohne Passpunkt-Beschriftung; v2.31.1 gemergt)
+
+**v2.32 = Nutzerwunsch-Problem: Shapefile, dessen Attributtabelle keine beschrifteten Passpunkte enthaelt, fuehrte zum Abbruch ('Keine Passpunkte gefunden (_PP_)'):**
+- Ursache: PP-Erkennung lief ausschliesslich ueber '_PP_' in der Punktnummer; fehlendes/leeres Nummernfeld -> alle nr leer -> Exception.
+- Fix 1 (breitere Felderkennung): Nummernfeld-Kandidaten erweitert um 'name', 'punktname', 'label', 'nr'; ist das Feld komplett leer, wird es ignoriert.
+- Fix 2 (Auto-Nummerierung): Ohne brauchbares Nummernfeld werden Punkte automatisch durchnummeriert (P_1, P_2, ...), Hinweis in der Abschlussmeldung (namen_hinweis, analog z_feld_hinweis).
+- Fix 3 (Fallback-Anker-Modus): Ohne '_PP_'-Kennung fragt der Import nach ('Yes' = fortfahren): ALLE Punkte werden Anker-Kandidaten, Nutzer klickt 2-4 beliebige Punkte an. Nach dem Ausrichten zaehlen NUR die geklickten Punkte als 'Passpunkte' (Layer-Trennung via geklickt-Set in fertig()), der Rest landet in 'Aufmass Profil'.
+
 
 **v2.31 = Nutzerwunsch: Temporaere Punkt-Layer als Shapefile sichern - NACHSCHAERFUNG: Ordner-Auswahl-Dialog statt automatischem Speichern (Nutzer wollte nicht, dass ungefragt in den Ordner der Punktquelle geschrieben wird):**
 
