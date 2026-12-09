@@ -1616,7 +1616,7 @@ class RcProfilImporter:
         abs_src = os.path.abspath(img_file).replace("&", "&amp;").replace("<", "&lt;")
         xml = xml.replace('relativeToVRT="1"', 'relativeToVRT="0"')
         xml = _re.sub(r"<SourceFilename[^>]*>[^<]*</SourceFilename>",
-                      '<SourceFilename relativeToVRT="0">%s</SourceFilename>' % abs_src, xml)
+                      lambda m: '<SourceFilename relativeToVRT="0">%s</SourceFilename>' % abs_src, xml)
         with open(vrt_pfad, "w", encoding="utf-8") as fh:
             fh.write(xml)
         vrt = None
