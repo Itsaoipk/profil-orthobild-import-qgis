@@ -1599,6 +1599,26 @@ class RcProfilImporter:
         else:
             vrt.SetGeoTransform(geo_transform)
         vrt.FlushCache()
+                # v2.36: SRS hart + SourceFilename absolut
+        from osgeo import osr
+        sr = osr.SpatialReference()
+        if crs is not None and crs.isValid():
+            sr.SetFromUserInput(crs.authid())
+        else:
+            sr.ImportFromEPSG(25832)
+        vrt.SetSpatialRef(sr)
+        vrt.FlushCache()
+        vrt = None
+        src = None
+        import re as _re
+        with open(vrt_pfad, "r", encoding="utf-8") as fh:
+            xml = fh.read()
+        abs_src = os.path.abspath(img_file).replace("&", "&amp;").replace("<", "&lt;")
+        xml = xml.replace('relativeToVRT="1"', 'relativeToVRT="0"')
+        xml = _re.sub(r"<SourceFilename[^>]*>[^<]*</SourceFilename>",
+                      '<SourceFilename relativeToVRT="0">%s</SourceFilename>' % abs_src, xml)
+        with open(vrt_pfad, "w", encoding="utf-8") as fh:
+            fh.write(xml)
         vrt = None
         src = None
 
