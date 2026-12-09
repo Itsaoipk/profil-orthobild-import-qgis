@@ -134,3 +134,6 @@ Plugin `ProfilKoordinatensystem`, Version **2.1.2** (main, alles gemergt).
 ## Inspirations-Quelle (wissenschaftlich zitierbar)
 
 - **profileAAR** (ISAAKiel, Mennenga/Schmütz/Rinne 2023, DOI 10.5281/zenodo.8228250): transformiert Profil-Passpunkte für die Entzerrung archäologischer Profilbilder. Davon übernommen: Plausibilitätsprüfung (Restfehler vor/nach Transformation), Hauptachsen-Projektion. Unser Anker-Modus geht darüber hinaus: Nutzer-Klicks im Bild definieren die Wahrheit, Bild selbst wird per VRT platziert (keine Bildkopie).
+
+## SESSION-REGEL (Dez 2026)
+- **Bei 404/Flag (z. B. GitHub-Repo/API ploetzlich 404 trotz PAT):** SESSION-HANDOVER in der KONTEXT.md DES JEWEILS ARBEITENDEN REPOS aktualisieren (Stand, offene Punkte, naechste Schritte) und eine NEUE Sitzung starten - nicht in der kaputten Sitzung weiterdebuggen. (Regel eingefuehrt in profil-tafellayout-qgis- via PR #29; hier in allen Repos gespiegelt, damit die neue Sitzung sie findet, egal in welchem Repo gearbeitet wird.)
