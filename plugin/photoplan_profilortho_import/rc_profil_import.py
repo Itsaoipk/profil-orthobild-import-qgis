@@ -381,8 +381,8 @@ class RcProfilImporter:
     GRUPPEN_NAME = "RC Profile"
     PP_LAYER_NAME = "Passpunkte"
     AUFMASS_LAYER_NAME = "Aufma\u00df Profil"
-    PP_FARBE = "255, 215, 0"
-    AUFMASS_FARBE = "0, 120, 255"
+    PP_FARBE = "255, 0, 255"
+    AUFMASS_FARBE = "0, 100, 255"
 
     def __init__(self, iface=None):
         self.iface = iface
@@ -1548,11 +1548,11 @@ class RcProfilImporter:
                 provider.addFeature(feat)
             layer.updateExtents()
             symbol = QgsMarkerSymbol.createSimple({
-                "name": "circle",
+                "name": "x",
                 "color": farbe,
-                "outline_color": "black",
-                "outline_width": "0.4",
-                "size": "2.2"
+                "outline_color": farbe,
+                "outline_width": "0.5",
+                "size": "2.5"
             })
             layer.setRenderer(QgsSingleSymbolRenderer(symbol))
             root = QgsProject.instance().layerTreeRoot()
