@@ -17,10 +17,12 @@ from qgis.core import (
     QgsFeature,
     QgsField,
     QgsGeometry,
+    QgsMarkerSymbol,
     QgsPointXY,
     QgsProject,
     QgsRasterLayer,
     QgsRasterTransparency,
+    QgsSingleSymbolRenderer,
     QgsVectorLayer,
     QgsCoordinateReferenceSystem
 )
@@ -73,7 +75,7 @@ class OrthoImportDialog:
         )
 
         self.aktion_feinjustage = QAction(
-            "Feinjustage Orthobild (letzter Import)",
+            "Orthobild ausrichten (letzter Import)",
             self.iface.mainWindow()
         )
 
@@ -571,6 +573,15 @@ Weisse Bereiche werden transparent dargestellt.
             count += 1
 
         layer.updateExtents()
+
+        symbol = QgsMarkerSymbol.createSimple({
+            "name": "x",
+            "color": "255, 0, 255",
+            "outline_color": "255, 0, 255",
+            "outline_width": "0.5",
+            "size": "2.5"
+        })
+        layer.setRenderer(QgsSingleSymbolRenderer(symbol))
 
         QgsProject.instance().addMapLayer(layer)
 
