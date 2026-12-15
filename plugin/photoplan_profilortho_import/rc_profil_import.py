@@ -345,7 +345,6 @@ class RcProfilImporter:
     def __init__(self, iface=None):
         self.iface = iface
         self.dialog = None
-        self.letzte_sitzung = None
 
     @staticmethod
     def plugin_version():
@@ -1039,12 +1038,6 @@ class RcProfilImporter:
             def abgeschlossen():
                 self.meldung_zeigen(bilder, basis_punkte, zustaende)
 
-            self.letzte_sitzung = {
-                "bilder": bilder,
-                "basis_punkte": basis_punkte,
-                "zustaende": zustaende
-            }
-
             def zurueck_neu():
                 self.anker_starten(basis_punkte, bilder, zustaende, crs)
 
@@ -1065,35 +1058,6 @@ class RcProfilImporter:
         dialog.show()
         dialog.raise_()
         dialog.activateWindow()
-
-    def feinjustage_letzen_import(self):
-        if not self.letzte_sitzung:
-            raise Exception(
-                "Kein vorheriger Profil-Import in dieser QGIS-Sitzung. "
-                "Bitte zuerst einen RealityCapture-Profil-Import "
-                "durchfuehren."
-            )
-        if self.dialog is not None:
-            self.dialog.raise_()
-            self.dialog.activateWindow()
-            return
-        sitzung = self.letzte_sitzung
-
-        def zurueck_neu():
-            self.anker_starten(
-                sitzung["basis_punkte"], sitzung["bilder"],
-                sitzung["zustaende"], sitzung["bilder"][0]["crs"]
-            )
-
-        self.dialog = OrthoFeinjustage.starten(
-            self, sitzung["bilder"], sitzung["zustaende"],
-            None, zurueck_neu
-        )
-        if self.dialog is None:
-            raise Exception(
-                "Ausrichten nicht moeglich: Es liegt keine "
-                "Ausrichtung vor (weniger als 2 Anker-Paare)."
-            )
 
     @staticmethod
     def aehnlichkeit_fitten(quelle, ziel):
@@ -1677,8 +1641,6 @@ class RcProfilImporter:
                 zustaende["vy"] * 100,
                 zustaende.get("fein_dreh", 0.0)
             )
-            + "Nachjustieren: Menue Profil_Ortho_Import -> "
-            "'Orthobild ausrichten (letzter Import)'\n\n"
             + "Layer: 'Passpunkte' + 'Aufmass Profil' liegen "
             "ueber dem Orthobild.\n"
             + speicher_hinweis
