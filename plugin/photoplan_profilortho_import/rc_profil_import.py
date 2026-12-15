@@ -9,7 +9,6 @@ from qgis.PyQt.QtWidgets import (
     QDoubleSpinBox,
     QLabel,
     QMessageBox,
-    QPushButton,
     QVBoxLayout
 )
 from qgis.core import (
@@ -32,7 +31,6 @@ from qgis.core import (
 from qgis.gui import (
     QgsMapTool,
     QgsMapToolEmitPoint,
-    QgsMapToolPan,
     QgsRubberBand,
     QgsVertexMarker
 )
@@ -137,11 +135,11 @@ class OrthoFeinjustageDrag(QgsMapTool):
 
 class OrthoFeinjustage:
 
-    """Interaktive Feinjustage des Orthobilds: verschieben und drehen,
-    bewusst OHNE Skalierung (wie das Georeferenzier-Werkzeug von QGIS,
-    aber die Vermessungspunkte bleiben immer an ihrer exakten Position).
-    Nach dem Import jederzeit wieder aufrufbar (Menueintrag), solange
-    die QGIS-Sitzung laeuft."""
+    """Interaktive Ausrichtung des Orthobilds: verschieben per
+    Gummischnur-Drag, bewusst OHNE Skalierung (wie das Georeferenzier-
+    Werkzeug von QGIS, aber die Vermessungspunkte bleiben immer an
+    ihrer exakten Position). Nach dem Import jederzeit wieder aufrufbar
+    (Menueintrag), solange die QGIS-Sitzung laeuft."""
 
     @staticmethod
     def dreh_affin(px, py, theta):
@@ -165,15 +163,18 @@ class OrthoFeinjustage:
         )
 
     @staticmethod
-    def starten(importer, bilder, zustaende, abgeschlossen=None):
+    def starten(
+        importer, bilder, zustaende, abgeschlossen=None,
+        zurueck_callback=None
+    ):
         iface = importer.iface
         canvas = iface.mapCanvas() if iface else None
         if canvas is None or zustaende.get("transform") is None:
             QMessageBox.information(
                 None,
-                "Orthobild feinjustieren",
+                "Orthobild ausrichten",
                 "Es liegt keine Ausrichtung vor (weniger als 2 Anker-"
-                "Paare) - eine Feinjustage ist nicht moeglich."
+                "Paare) - ein Ausrichten ist nicht moeglich."
             )
             if abgeschlossen:
                 abgeschlossen()
@@ -195,7 +196,7 @@ class OrthoFeinjustage:
         dialog.setWindowFlags(
             dialog.windowFlags() | Qt.WindowStaysOnTopHint
         )
-        dialog.setWindowTitle("Orthobild feinjustieren")
+        dialog.setWindowTitle("Orthobild ausrichten")
         dialog.setModal(False)
         layout = QVBoxLayout(dialog)
         info = QLabel("")
@@ -205,17 +206,13 @@ class OrthoFeinjustage:
         status.setWordWrap(True)
         layout.addWidget(status)
 
-        modus = {"wert": "verschieben"}
-
         def status_aktualisieren():
             status.setText(
-                "Aktuell: Verschiebung X {:+.1f} cm, Y {:+.1f} cm, "
-                "Fein-Drehung {:+.2f} Grad.\n"
+                "Aktuell: Verschiebung X {:+.1f} cm, Y {:+.1f} cm.\n"
                 "Die Vermessungspunkte bleiben immer an ihrer exakten "
                 "Position - nur das Orthobild wird angepasst.".format(
                     zustaende.get("vx", 0.0) * 100.0,
-                    zustaende.get("vy", 0.0) * 100.0,
-                    zustaende.get("fein_dreh", 0.0)
+                    zustaende.get("vy", 0.0) * 100.0
                 )
             )
 
@@ -227,30 +224,16 @@ class OrthoFeinjustage:
             status_aktualisieren()
 
         def info_aktualisieren():
-            if modus["wert"] == "verschieben":
-                info.setText(
-                    "VERSCHIEBEN: Im Orthobild an einer Stelle DRUECKEN, "
-                    "mit gehaltener Taste an die Zielposition ZIEHEN "
-                    "(rote Gummischnur folgt dem Cursor) und LOSLASSEN - "
-                    "das Orthobild wandert genau um diese Strecke."
-                )
-            elif modus["wert"] == "drehen":
-                info.setText(
-                    "DREHEN: 1. Klick legt den DREHPUNKT fest.\n"
-                    "2. Drag: markanten Bildpunkt (Referenzmarke) "
-                    "anklicken und an die Zielposition ziehen - es wird "
-                    "NUR gedreht (rotes Gummiband folgt dem Cursor), "
-                    "der Massstab bleibt unveraendert."
-                )
-            else:
-                info.setText(
-                    "Karte bedienen: zoomen und verschieben. Danach "
-                    "oben einen Justier-Modus waehlen."
-                )
+            info.setText(
+                "VERSCHIEBEN: Im Orthobild an einer Stelle DRUECKEN, "
+                "mit gehaltener Taste an die Zielposition ZIEHEN "
+                "(rote Gummischnur folgt dem Cursor) und LOSLASSEN - "
+                "das Orthobild wandert genau um diese Strecke."
+            )
 
         def ausnahme_anzeigen(titel, fehler):
             QMessageBox.critical(
-                dialog, "Orthobild feinjustieren",
+                dialog, "Orthobild ausrichten",
                 "{}: {}".format(titel, fehler)
             )
 
@@ -292,57 +275,32 @@ class OrthoFeinjustage:
                 ausnahme_anzeigen("Drehen fehlgeschlagen", fehler)
 
         werkzeug = OrthoFeinjustageDrag(canvas, verschieben, drehen)
-        pan_werkzeug = QgsMapToolPan(canvas)
         canvas.setMapTool(werkzeug)
-
-        def modus_wechseln(wert):
-            modus["wert"] = wert
-            werkzeug.modus = wert
-            canvas.setMapTool(
-                pan_werkzeug if wert == "karte" else werkzeug
-            )
-            info_aktualisieren()
-
-        for wert, text in (
-            ("verschieben", "Verschieben (Gummischnur-Drag)"),
-            ("drehen", "Drehen (Drehpunkt + Ziel-Drag)"),
-            ("karte", "Karte bedienen (Zoom/Pan)")
-        ):
-            knopf = QPushButton(text, dialog)
-            knopf.setCheckable(True)
-            knopf.setAutoExclusive(True)
-            knopf.clicked.connect(
-                lambda _=False, w=wert: modus_wechseln(w)
-            )
-            layout.addWidget(knopf)
-            if wert == "verschieben":
-                knopf.setChecked(True)
 
         button = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel,
             parent=dialog
         )
         button.button(QDialogButtonBox.Ok).setText("Fertig")
-        button.button(QDialogButtonBox.Cancel).setText("Schliessen")
+        button.button(QDialogButtonBox.Cancel).setText("Zurueck")
         layout.addWidget(button)
 
-        reset_knopf = QPushButton(
-            "Zuruecksetzen (Justage verwerfen)", dialog
-        )
-        layout.addWidget(reset_knopf)
+        state = {"zurueck": False}
 
         def ok():
             dialog.close()
 
-        def zuruecksetzen():
+        def zurueck():
+            state["zurueck"] = True
             transform["affine"] = snapshot["affine"]
             transform["rotation_grad"] = snapshot["rotation_grad"]
             zustaende["vx"] = snapshot["vx"]
             zustaende["vy"] = snapshot["vy"]
             zustaende["fein_dreh"] = snapshot["fein_dreh"]
             neu_zeichnen()
-
-        reset_knopf.clicked.connect(zuruecksetzen)
+            dialog.close()
+            if zurueck_callback:
+                zurueck_callback()
 
         def geschlossen(*_args):
             try:
@@ -350,13 +308,13 @@ class OrthoFeinjustage:
             except Exception:
                 pass
             importer.dialog = None
-            if abgeschlossen:
+            if abgeschlossen and not state["zurueck"]:
                 abgeschlossen()
 
         button.accepted.connect(ok)
-        button.rejected.connect(dialog.close)
+        button.rejected.connect(zurueck)
         dialog.finished.connect(geschlossen)
-        dialog.resize(480, 440)
+        dialog.resize(480, 200)
         status_aktualisieren()
         info_aktualisieren()
         dialog.show()
@@ -387,7 +345,6 @@ class RcProfilImporter:
     def __init__(self, iface=None):
         self.iface = iface
         self.dialog = None
-        self.letzte_sitzung = None
 
     @staticmethod
     def plugin_version():
@@ -927,13 +884,6 @@ class RcProfilImporter:
         buttons.button(QDialogButtonBox.Ok).setEnabled(False)
         buttons.button(QDialogButtonBox.Cancel).setText("Abbrechen")
 
-        karte_knopf = QPushButton("Karte bedienen (Zoom/Pan)", dialog)
-        karte_knopf.setCheckable(True)
-        karte_knopf.setToolTip(
-            "Umschalten: Karte zoomen/verschieben, ohne Passpunkt-"
-            "Paare zu setzen. Zum Klicken wieder ausschalten."
-        )
-        layout.addWidget(karte_knopf)
         layout.addWidget(buttons)
 
         paare = []
@@ -1051,16 +1001,7 @@ class RcProfilImporter:
         self.anker_werkzeug = AnkerKlickWerkzeug(
             canvas, klick_verarbeiten
         )
-        anker_pan_werkzeug = QgsMapToolPan(canvas)
         canvas.setMapTool(self.anker_werkzeug)
-
-        def karte_modus(an):
-            if an:
-                canvas.setMapTool(anker_pan_werkzeug)
-            else:
-                canvas.setMapTool(self.anker_werkzeug)
-
-        karte_knopf.toggled.connect(karte_modus)
 
         def fertig():
             if len(paare) < 2:
@@ -1097,13 +1038,11 @@ class RcProfilImporter:
             def abgeschlossen():
                 self.meldung_zeigen(bilder, basis_punkte, zustaende)
 
-            self.letzte_sitzung = {
-                "bilder": bilder,
-                "basis_punkte": basis_punkte,
-                "zustaende": zustaende
-            }
+            def zurueck_neu():
+                self.anker_starten(basis_punkte, bilder, zustaende, crs)
+
             self.dialog = OrthoFeinjustage.starten(
-                self, bilder, zustaende, abgeschlossen
+                self, bilder, zustaende, abgeschlossen, zurueck_neu
             )
 
         def abbrechen():
@@ -1119,27 +1058,6 @@ class RcProfilImporter:
         dialog.show()
         dialog.raise_()
         dialog.activateWindow()
-
-    def feinjustage_letzen_import(self):
-        if not self.letzte_sitzung:
-            raise Exception(
-                "Kein vorheriger Profil-Import in dieser QGIS-Sitzung. "
-                "Bitte zuerst einen RealityCapture-Profil-Import "
-                "durchfuehren."
-            )
-        if self.dialog is not None:
-            self.dialog.raise_()
-            self.dialog.activateWindow()
-            return
-        sitzung = self.letzte_sitzung
-        self.dialog = OrthoFeinjustage.starten(
-            self, sitzung["bilder"], sitzung["zustaende"]
-        )
-        if self.dialog is None:
-            raise Exception(
-                "Feinjustage nicht moeglich: Es liegt keine "
-                "Ausrichtung vor (weniger als 2 Anker-Paare)."
-            )
 
     @staticmethod
     def aehnlichkeit_fitten(quelle, ziel):
@@ -1723,8 +1641,6 @@ class RcProfilImporter:
                 zustaende["vy"] * 100,
                 zustaende.get("fein_dreh", 0.0)
             )
-            + "Nachjustieren: Menue Profil_Ortho_Import -> "
-            "'Feinjustage Orthobild (letzter Import)'\n\n"
             + "Layer: 'Passpunkte' + 'Aufmass Profil' liegen "
             "ueber dem Orthobild.\n"
             + speicher_hinweis
