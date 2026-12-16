@@ -1582,9 +1582,9 @@ class RcProfilImporter:
 
             label_ausdruck = (
                 '"Nagel" || \'\\n\' || '
-                '\'x: \' || format_number("OrgX", 3) || \'\\n\' || '
-                '\'y: \' || format_number("OrgY", 3) || \'\\n\' || '
-                '\'z: \' || format_number("OrgZ", 3)'
+                '\'x: \' || round("OrgX", 3) || \'\\n\' || '
+                '\'y: \' || round("OrgY", 3) || \'\\n\' || '
+                '\'z: \' || round("OrgZ", 3)'
             )
             label_settings = QgsPalLayerSettings()
             label_settings.isExpression = True
