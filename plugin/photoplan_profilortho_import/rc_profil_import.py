@@ -16,6 +16,8 @@ from qgis.core import (
     Qgis,
     QgsCoordinateReferenceSystem,
     QgsFeature,
+    QgsGeometryGeneratorSymbolLayer,
+    QgsLineSymbol,
     QgsField,
     QgsGeometry,
     QgsLayerTreeLayer,
@@ -1578,13 +1580,24 @@ class RcProfilImporter:
                     "outline_width": "0.8",
                     "size": "5"
                 })
+            linien_symbol = QgsLineSymbol.createSimple({
+                "line_color": "80, 80, 80",
+                "line_width": "0.3"
+            })
+            gen = QgsGeometryGeneratorSymbolLayer()
+            gen.setGeometryExpression(
+                "make_line($geometry, "
+                "make_point(x($geometry), y($geometry) + 0.3))"
+            )
+            gen.setSubSymbol(linien_symbol)
+            symbol.appendSymbolLayer(gen)
             layer.setRenderer(QgsSingleSymbolRenderer(symbol))
 
             label_ausdruck = (
                 '"Nagel" || \'\\n\' || '
-                '\'x: \' || format_number("OrgX", 3) || \'   y: \' || '
-                'format_number("OrgY", 3) || \'   z: \' || '
-                'format_number("OrgZ", 3)'
+                '\'x: \' || format_number("OrgX", 3) || \'\\n\' || '
+                '\'y: \' || format_number("OrgY", 3) || \'\\n\' || '
+                '\'z: \' || format_number("OrgZ", 3)'
             )
             label_settings = QgsPalLayerSettings()
             label_settings.isExpression = True
