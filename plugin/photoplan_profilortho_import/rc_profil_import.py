@@ -26,7 +26,6 @@ from qgis.core import (
     QgsRasterLayer,
     QgsRasterTransparency,
     QgsRectangle,
-    QgsSimpleLineCallout,
     QgsSingleSymbolRenderer,
     QgsSvgMarkerSymbolLayer,
     QgsTextBufferSettings,
@@ -353,6 +352,7 @@ class RcProfilImporter:
     AUFMASS_FARBE = "0, 100, 255"
     NAGEL_MUSTER = re.compile(r"x(\d+)([A-Za-z])(?![0-9A-Za-z])", re.IGNORECASE)
     NAGEL_SVG_NAME = "profilnagel.svg"
+    NAGEL_LABEL_GROESSE_M = 0.04
 
     @staticmethod
     def punkt_meta(nr, x, y, z):
@@ -1582,9 +1582,9 @@ class RcProfilImporter:
 
             label_ausdruck = (
                 '"Nagel" || \'\\n\' || '
-                '\'x: \' || format_number("OrgX", 3) || \'   y: \' || '
-                'format_number("OrgY", 3) || \'   z: \' || '
-                'format_number("OrgZ", 3)'
+                '\'x: \' || format_number("OrgX", 3) || \'\\n\' || '
+                '\'y: \' || format_number("OrgY", 3) || \'\\n\' || '
+                '\'z: \' || format_number("OrgZ", 3)'
             )
             label_settings = QgsPalLayerSettings()
             label_settings.isExpression = True
@@ -1605,11 +1605,9 @@ class RcProfilImporter:
                 type=float
             )
             label_settings.offsetUnits = QgsUnitTypes.RenderMapUnits
-            callout = QgsSimpleLineCallout()
-            callout.setEnabled(True)
-            label_settings.callout = callout
             text_format = QgsTextFormat()
-            text_format.setSize(8.0)
+            text_format.setSize(self.NAGEL_LABEL_GROESSE_M)
+            text_format.setSizeUnit(QgsUnitTypes.RenderMapUnits)
             puffer = QgsTextBufferSettings()
             puffer.setEnabled(True)
             puffer.setSize(1.0)
