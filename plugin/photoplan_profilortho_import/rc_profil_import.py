@@ -349,7 +349,7 @@ class RcProfilImporter:
     NAGEL_LAYER_NAME = "Profiln\u00e4gel"
     PP_FARBE = "255, 0, 255"
     AUFMASS_FARBE = "0, 100, 255"
-    NAGEL_MUSTER = re.compile(r"^x(\d+)([A-Za-z])$", re.IGNORECASE)
+    NAGEL_MUSTER = re.compile(r"x(\d+)([A-Za-z])(?![0-9A-Za-z])", re.IGNORECASE)
     NAGEL_SVG_NAME = "profilnagel.svg"
 
     @staticmethod
