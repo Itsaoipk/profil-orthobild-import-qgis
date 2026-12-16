@@ -1579,10 +1579,10 @@ class RcProfilImporter:
             label_settings.quadOffset = QgsPalLayerSettings.QuadrantAbove
             label_settings.xOffset = 0.0
             label_settings.yOffset = QSettings().value(
-                "profil_ortho_import/nagel_label_y_offset_mm", 3.0,
+                "profil_ortho_import/nagel_label_y_offset", 0.3,
                 type=float
             )
-            label_settings.offsetUnits = QgsUnitTypes.RenderMillimeters
+            label_settings.offsetUnits = QgsUnitTypes.RenderMapUnits
             callout = QgsSimpleLineCallout()
             callout.setEnabled(True)
             label_settings.callout = callout
