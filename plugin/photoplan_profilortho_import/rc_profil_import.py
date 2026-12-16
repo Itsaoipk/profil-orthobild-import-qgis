@@ -1590,7 +1590,7 @@ class RcProfilImporter:
             label_settings.fieldName = label_ausdruck
             label_settings.placement = QgsPalLayerSettings.AroundPoint
             label_settings.quadOffset = QgsPalLayerSettings.QuadrantAbove
-            label_settings.multilineAlign = QgsPalLayerSettings.MultilineLeft
+            label_settings.multilineAlign = 0
             label_settings.xOffset = 0.0
             label_settings.yOffset = QSettings().value(
                 "profil_ortho_import/nagel_label_y_offset", -0.3,
