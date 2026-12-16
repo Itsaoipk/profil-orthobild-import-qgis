@@ -27,6 +27,7 @@ from qgis.core import (
     QgsRectangle,
     QgsSimpleLineCallout,
     QgsSingleSymbolRenderer,
+    QgsSvgMarkerSymbolLayer,
     QgsTextBufferSettings,
     QgsTextFormat,
     QgsUnitTypes,
@@ -1560,17 +1561,29 @@ class RcProfilImporter:
                     os.path.dirname(os.path.abspath(__file__)),
                     self.NAGEL_SVG_NAME
                 )
-            symbol = QgsMarkerSymbol.createSimple({
-                "name": svg_pfad,
-                "size": "5"
-            })
+            if os.path.exists(svg_pfad):
+                symbol = QgsMarkerSymbol()
+                svg_layer = QgsSvgMarkerSymbolLayer(svg_pfad)
+                svg_layer.setSize(5.0)
+                svg_layer.setSizeUnit(QgsUnitTypes.RenderMillimeters)
+                svg_layer.setFillColor(QColor(0, 176, 80))
+                svg_layer.setStrokeColor(QColor(0, 176, 80))
+                symbol.changeSymbolLayer(0, svg_layer)
+            else:
+                symbol = QgsMarkerSymbol.createSimple({
+                    "name": "x",
+                    "color": "0, 176, 80",
+                    "outline_color": "0, 176, 80",
+                    "outline_width": "0.8",
+                    "size": "5"
+                })
             layer.setRenderer(QgsSingleSymbolRenderer(symbol))
 
             label_ausdruck = (
-                '"Nagel" || \'\\n\' || '
-                '\'x: \' || format_number("OrgX", 3) || \'\\n\' || '
-                '\'y: \' || format_number("OrgY", 3) || \'\\n\' || '
-                '\'z: \' || format_number("OrgZ", 3)'
+                '\'<center>\' || "Nagel" || \'</center><br>\' || '
+                '\'x: \' || format_number("OrgX", 3) || \'   y: \' || '
+                'format_number("OrgY", 3) || \'   z: \' || '
+                'format_number("OrgZ", 3)'
             )
             label_settings = QgsPalLayerSettings()
             label_settings.isExpression = True
