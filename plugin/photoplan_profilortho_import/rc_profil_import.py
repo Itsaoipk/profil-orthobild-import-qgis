@@ -1580,7 +1580,7 @@ class RcProfilImporter:
             layer.setRenderer(QgsSingleSymbolRenderer(symbol))
 
             label_ausdruck = (
-                '\'<center>\' || "Nagel" || \'</center><br>\' || '
+                '"Nagel" || \'\\n\' || '
                 '\'x: \' || format_number("OrgX", 3) || \'   y: \' || '
                 'format_number("OrgY", 3) || \'   z: \' || '
                 'format_number("OrgZ", 3)'
@@ -1590,9 +1590,10 @@ class RcProfilImporter:
             label_settings.fieldName = label_ausdruck
             label_settings.placement = QgsPalLayerSettings.AroundPoint
             label_settings.quadOffset = QgsPalLayerSettings.QuadrantAbove
+            label_settings.multilineAlign = QgsPalLayerSettings.MultilineLeft
             label_settings.xOffset = 0.0
             label_settings.yOffset = QSettings().value(
-                "profil_ortho_import/nagel_label_y_offset", 0.3,
+                "profil_ortho_import/nagel_label_y_offset", -0.3,
                 type=float
             )
             label_settings.offsetUnits = QgsUnitTypes.RenderMapUnits
