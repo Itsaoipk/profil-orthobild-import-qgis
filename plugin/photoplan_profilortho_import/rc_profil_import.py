@@ -1,7 +1,8 @@
 import math
 import os
+import re
 
-from qgis.PyQt.QtCore import Qt, QVariant
+from qgis.PyQt.QtCore import QSettings, Qt, QVariant
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QDialog,
@@ -18,14 +19,19 @@ from qgis.core import (
     QgsGeometry,
     QgsLayerTreeLayer,
     QgsMarkerSymbol,
+    QgsPalLayerSettings,
     QgsPointXY,
     QgsProject,
     QgsRasterLayer,
     QgsRasterTransparency,
     QgsRectangle,
     QgsSingleSymbolRenderer,
+    QgsTextBufferSettings,
+    QgsTextFormat,
+    QgsUnitTypes,
     QgsVectorFileWriter,
     QgsVectorLayer,
+    QgsVectorLayerSimpleLabeling,
     QgsWkbTypes
 )
 from qgis.gui import (
@@ -339,8 +345,29 @@ class RcProfilImporter:
     GRUPPEN_NAME = "RC Profile"
     PP_LAYER_NAME = "Passpunkte"
     AUFMASS_LAYER_NAME = "Aufma\u00df Profil"
+    NAGEL_LAYER_NAME = "Profiln\u00e4gel"
     PP_FARBE = "255, 0, 255"
     AUFMASS_FARBE = "0, 100, 255"
+    NAGEL_MUSTER = re.compile(r"^x(\d+)([A-Za-z])$", re.IGNORECASE)
+    NAGEL_SVG_NAME = "profilnagel.svg"
+
+    @staticmethod
+    def punkt_meta(nr, x, y, z):
+        nagel = None
+        m = RcProfilImporter.NAGEL_MUSTER.match(nr.strip())
+        if m:
+            nagel = m.group(1) + m.group(2).upper()
+        return {
+            "nr": nr,
+            "x": x,
+            "y": y,
+            "z": z,
+            "org_x": x,
+            "org_y": y,
+            "org_z": z,
+            "nagel": nagel,
+            "pp": nagel is None and "_PP_" in nr.upper()
+        }
 
     def __init__(self, iface=None):
         self.iface = iface
@@ -555,13 +582,9 @@ class RcProfilImporter:
                         feld_z, z_wert
                     )
                 )
-            punkte.append({
-                "nr": nr,
-                "x": punkt.x(),
-                "y": punkt.y(),
-                "z": z_wert,
-                "pp": "_PP_" in nr.upper()
-            })
+            punkte.append(RcProfilImporter.punkt_meta(
+                nr, punkt.x(), punkt.y(), z_wert
+            ))
         layer = None
         RcProfilImporter.z_feld_hinweis = z_hinweis
         RcProfilImporter.namen_hinweis = namen_hintweis
@@ -581,13 +604,9 @@ class RcProfilImporter:
                     z = float(teile[3])
                 except ValueError:
                     continue
-                punkte.append({
-                    "nr": teile[0],
-                    "x": x,
-                    "y": y,
-                    "z": z,
-                    "pp": "_PP_" in teile[0].upper()
-                })
+                punkte.append(RcProfilImporter.punkt_meta(
+                    teile[0], x, y, z
+                ))
         return punkte
 
     @staticmethod
@@ -1234,15 +1253,16 @@ class RcProfilImporter:
         if dx < 0:
             dx, dy = -dx, -dy
         return [
-            {
-                "nr": p["nr"],
-                "x": p["x"] - 2.0 * (p["x"] - mx) * dx * dx
+            dict(
+                RcProfilImporter.punkt_meta(p["nr"], 0.0, 0.0, p["z"]),
+                x=p["x"] - 2.0 * (p["x"] - mx) * dx * dx
                     - 2.0 * (p["y"] - my) * dx * dy,
-                "y": p["y"] - 2.0 * (p["x"] - mx) * dx * dy
+                y=p["y"] - 2.0 * (p["x"] - mx) * dx * dy
                     - 2.0 * (p["y"] - my) * dy * dy,
-                "z": p["z"],
-                "pp": p.get("pp", False)
-            }
+                org_x=p.get("org_x", p["x"]),
+                org_y=p.get("org_y", p["y"]),
+                org_z=p.get("org_z", p["z"])
+            )
             for p in punkte
         ]
 
@@ -1274,7 +1294,11 @@ class RcProfilImporter:
                 "nr": punkt["nr"],
                 "stationierung": punkt["stationierung"],
                 "z": punkt["z"],
-                "pp": punkt.get("pp", False)
+                "pp": punkt.get("pp", False),
+                "nagel": punkt.get("nagel"),
+                "org_x": punkt.get("org_x"),
+                "org_y": punkt.get("org_y"),
+                "org_z": punkt.get("org_z")
             }
             for punkt in basis_punkte
         ]
@@ -1301,7 +1325,11 @@ class RcProfilImporter:
                 "nr": p["nr"],
                 "stationierung": roh - minimum,
                 "z": p["z"],
-                "pp": p.get("pp", False)
+                "pp": p.get("pp", False),
+                "nagel": p.get("nagel"),
+                "org_x": p.get("org_x", p["x"]),
+                "org_y": p.get("org_y", p["y"]),
+                "org_z": p.get("org_z", p["z"])
             }
             for p, roh in zip(punkte, rohwerte)
         ]
@@ -1425,14 +1453,22 @@ class RcProfilImporter:
         return RcOrthoImporter(self.iface).crs_fragen()
 
     def profil_punkt_layer_erzeugen(self, profil_punkte, crs):
-        for name in (self.PP_LAYER_NAME, self.AUFMASS_LAYER_NAME):
+        for name in (
+            self.PP_LAYER_NAME, self.AUFMASS_LAYER_NAME,
+            self.NAGEL_LAYER_NAME
+        ):
             for alter_layer in QgsProject.instance().mapLayersByName(name):
                 QgsProject.instance().removeMapLayer(alter_layer.id())
+        naegel = [
+            p for p in profil_punkte if p.get("nagel")
+        ]
         passpunkte = [
-            p for p in profil_punkte if p.get("pp", False)
+            p for p in profil_punkte
+            if p.get("pp", False) and not p.get("nagel")
         ]
         aufmass = [
-            p for p in profil_punkte if not p.get("pp", False)
+            p for p in profil_punkte
+            if not p.get("pp", False) and not p.get("nagel")
         ]
         erstellt = []
         for name, punkte, farbe in (
@@ -1473,6 +1509,88 @@ class RcProfilImporter:
                 "size": "2.5"
             })
             layer.setRenderer(QgsSingleSymbolRenderer(symbol))
+            root = QgsProject.instance().layerTreeRoot()
+            gruppe = root.findGroup(self.GRUPPEN_NAME)
+            if gruppe is None:
+                gruppe = root.addGroup(self.GRUPPEN_NAME)
+            QgsProject.instance().addMapLayer(layer, False)
+            gruppe.insertChildNode(0, QgsLayerTreeLayer(layer))
+            erstellt.append(layer)
+
+        if naegel:
+            layer = QgsVectorLayer(
+                "Point?crs=" + crs.authid(),
+                self.NAGEL_LAYER_NAME,
+                "memory"
+            )
+            provider = layer.dataProvider()
+            provider.addAttributes([
+                QgsField("P_Nr", QVariant.String),
+                QgsField("Nagel", QVariant.String),
+                QgsField("Stationierung", QVariant.Double),
+                QgsField("Z", QVariant.Double),
+                QgsField("OrgX", QVariant.Double),
+                QgsField("OrgY", QVariant.Double),
+                QgsField("OrgZ", QVariant.Double)
+            ])
+            layer.updateFields()
+            for punkt in naegel:
+                feat = QgsFeature(layer.fields())
+                feat["P_Nr"] = punkt["nr"]
+                feat["Nagel"] = punkt["nagel"]
+                feat["Stationierung"] = punkt["stationierung"]
+                feat["Z"] = punkt["z"]
+                feat["OrgX"] = punkt.get("org_x")
+                feat["OrgY"] = punkt.get("org_y")
+                feat["OrgZ"] = punkt.get("org_z")
+                feat.setGeometry(
+                    QgsGeometry.fromPointXY(
+                        QgsPointXY(punkt["stationierung"], punkt["z"])
+                    )
+                )
+                provider.addFeature(feat)
+            layer.updateExtents()
+
+            svg_pfad = QSettings().value(
+                "profil_ortho_import/profilnagel_svg", ""
+            )
+            if not svg_pfad or not os.path.exists(str(svg_pfad)):
+                svg_pfad = os.path.join(
+                    os.path.dirname(os.path.abspath(__file__)),
+                    self.NAGEL_SVG_NAME
+                )
+            symbol = QgsMarkerSymbol.createSimple({
+                "name": svg_pfad,
+                "size": "5"
+            })
+            layer.setRenderer(QgsSingleSymbolRenderer(symbol))
+
+            label_ausdruck = (
+                '"Nagel" || \'\\n\' || '
+                '\'x: \' || format_number("OrgX", 3) || \'\\n\' || '
+                '\'y: \' || format_number("OrgY", 3) || \'\\n\' || '
+                '\'z: \' || format_number("OrgZ", 3)'
+            )
+            label_settings = QgsPalLayerSettings()
+            label_settings.isExpression = True
+            label_settings.fieldName = label_ausdruck
+            label_settings.placement = QgsPalLayerSettings.AroundPoint
+            label_settings.quadOffset = QgsPalLayerSettings.QuadrantAbove
+            label_settings.xOffset = 0.0
+            label_settings.yOffset = 3.0
+            label_settings.offsetUnits = QgsUnitTypes.RenderMillimeters
+            text_format = QgsTextFormat()
+            text_format.setSize(8.0)
+            puffer = QgsTextBufferSettings()
+            puffer.setEnabled(True)
+            puffer.setSize(1.0)
+            puffer.setSizeUnit(QgsUnitTypes.RenderMillimeters)
+            puffer.setColor(QColor(255, 255, 255))
+            text_format.setBuffer(puffer)
+            label_settings.setFormat(text_format)
+            layer.setLabeling(QgsVectorLayerSimpleLabeling(label_settings))
+            layer.setLabelsEnabled(True)
+
             root = QgsProject.instance().layerTreeRoot()
             gruppe = root.findGroup(self.GRUPPEN_NAME)
             if gruppe is None:
@@ -1641,8 +1759,8 @@ class RcProfilImporter:
                 zustaende["vy"] * 100,
                 zustaende.get("fein_dreh", 0.0)
             )
-            + "Layer: 'Passpunkte' + 'Aufmass Profil' liegen "
-            "ueber dem Orthobild.\n"
+            + "Layer: 'Passpunkte' + 'Aufmass Profil' + 'Profilnaegel' "
+            "liegen ueber dem Orthobild.\n"
             + speicher_hinweis
             + (z_hinweis + "\n" if z_hinweis else "")
             + (RcProfilImporter.namen_hinweis + "\n"
