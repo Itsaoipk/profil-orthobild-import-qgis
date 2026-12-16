@@ -25,6 +25,7 @@ from qgis.core import (
     QgsRasterLayer,
     QgsRasterTransparency,
     QgsRectangle,
+    QgsSimpleLineCallout,
     QgsSingleSymbolRenderer,
     QgsTextBufferSettings,
     QgsTextFormat,
@@ -1577,8 +1578,14 @@ class RcProfilImporter:
             label_settings.placement = QgsPalLayerSettings.AroundPoint
             label_settings.quadOffset = QgsPalLayerSettings.QuadrantAbove
             label_settings.xOffset = 0.0
-            label_settings.yOffset = 3.0
+            label_settings.yOffset = QSettings().value(
+                "profil_ortho_import/nagel_label_y_offset_mm", 3.0,
+                type=float
+            )
             label_settings.offsetUnits = QgsUnitTypes.RenderMillimeters
+            callout = QgsSimpleLineCallout()
+            callout.setEnabled(True)
+            label_settings.callout = callout
             text_format = QgsTextFormat()
             text_format.setSize(8.0)
             puffer = QgsTextBufferSettings()
