@@ -137,3 +137,23 @@ Plugin `ProfilKoordinatensystem`, Version **2.1.2** (main, alles gemergt).
 
 ## SESSION-REGEL (Dez 2026)
 - **Bei 404/Flag (z. B. GitHub-Repo/API ploetzlich 404 trotz PAT):** SESSION-HANDOVER in der KONTEXT.md DES JEWEILS ARBEITENDEN REPOS aktualisieren (Stand, offene Punkte, naechste Schritte) und eine NEUE Sitzung starten - nicht in der kaputten Sitzung weiterdebuggen. (Regel eingefuehrt in profil-tafellayout-qgis- via PR #29; hier in allen Repos gespiegelt, damit die neue Sitzung sie findet, egal in welchem Repo gearbeitet wird.)
+
+## SESSION-HANDOVER (Dez 2026, nach Profilnagel-Feature)
+
+**Stand Ortho-Import (alle PRs #50-#59 gemerged, auf main):**
+- Profilnagel-Erkennung per Regex `x(\d+)([A-Za-z])(?![0-9A-Za-z])` in P_Nr/Punkt_ID (z. B. `x4A` -> Nagel „4A`), gelockert (auch in laengeren Namen).
+- Eigener Layer „Profilnägel“ (neben Passpunkte/Aufmass) mit Attributen `P_Nr, Nagel, Stationierung, Z, OrgX, OrgY, OrgZ` (Original-Koordinaten bleiben erhalten).
+- Symbol: `profilnagel.svg` (offizielle LAD-Version, Kreuz im Kreis gruen #00ff00) gebundled im Plugin-Ordner; Override per QSettings `profil_ortho_import/profilnagel_svg` (z. B. P:-Pfad). Offizielle Datei liegt auch als `Profilnagel.svg` auf main (Repo-Root).
+- Label: 4 Zeilen (`4A` / `x: …` / `y: …` / `z: …`), linksbuendig, Schrift 0.04 Karteneinheiten (RenderMapUnits, wie Achsenbeschriftung), weisser Puffer. **Keine Verbindungslinie** (Callout wurde entfernt, Nutzer zeichnet manuell).
+- Label-Offset: QSettings `profil_ortho_import/nagel_label_y_offset`, Default **-0.3** (Karteneinheiten; negativ = nach oben, QGIS-Offset-y ist bildschirmorientiert). In Bedienfeld Beschriftung aenderbar, wird beim Neuaufbau des Memory-Layers auf Default zurueckgesetzt.
+- Dezimalpunkt im Label: `round("OrgX", 3)` statt `format_number` (locale-Komma!).
+- QGIS-Pitfalls: `multilineAlign` versionssicher via `hasattr(Qgis, "LabelMultiLineAlignment")` -> `Qgis.LabelMultiLineAlignment.Left`, sonst `QgsPalLayerSettings.MultilineLeft` (int 0 wird von neueren Versionen abgelehnt). SVG-Symbol als explizite `QgsSvgMarkerSymbolLayer` (createSimple-Pfad kann unsichtbar sein). HTML in Labels wird NICHT gerendert (Tags erscheinen roh) -> Klartext verwenden.
+
+**Stand Tafellayout (profil-layout-qgis):**
+- `naegel_anker(profil)` in tafel_logik.py liest aus dem Profilnaegel-Layer der Einzelprofil-.qgz: Mittelwert OrgX **und** OrgY, lokale x-Position, Nagel-Buchstabe (min = alphabetisch frueher). Symbolik/Beschriftung kommen unveraendert aus der .qgz (ProfilQuelle klont alle Vektorlayer).
+- Kreuzschnitt (ablauf.py): Spiegelung **um den eigenen Nagel** (`spiegeln={name: loc}`, Nagel bleibt stehen, Ortho spiegelt via `_gt_shift` um dieselbe Achse), dann reine Translation: Nagel A links auf x=0, Nagel B rechts auf x=`math.hypot(dOrgX, dOrgY)`. 20-cm-Regel nur als Fallback ohne Nagel-OrgX. Regel „alphabetisch frueherer Buchstabe = linker Nagel“ wird als ACHTUNG geloggt.
+- PR #52 (2D-hypot statt nur OrgX) war zuletzt offen — vor naechstem Push merg estado checken!
+
+**Prozess-Regel (wichtig, mehrfach passiert):** Nutzer merged PRs manchmal, BEVOR der letzte Fix-Commit gepusht ist -> vor jedem Push `gh pr list --state open` pruefen; wenn PR schon gemerged, neuen Branch von aktuellem `main` + Cherry-Pick + neuer PR.
+
+**Nächste Schritte:** Variante testen: gespiegeltes Profil 4BA rechts, AB rechts mit nur A-Nagel (Fallback 20 cm, wenn naegellos). Danach Sitzung schliessen.
