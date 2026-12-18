@@ -1685,9 +1685,15 @@ class RcProfilImporter:
         vrt = None
         src = None
 
+        layer_name = os.path.splitext(os.path.basename(img_file))[0]
+        if os.path.splitext(img_file)[1].lower() in (".tif", ".tiff"):
+            layer_name = layer_name[:5]
+        else:
+            layer_name += " (Profil)"
+
         layer = QgsRasterLayer(
             vrt_pfad,
-            os.path.splitext(os.path.basename(img_file))[0] + " (Profil)"
+            layer_name
         )
         if not layer.isValid():
             raise Exception(

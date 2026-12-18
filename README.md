@@ -89,6 +89,7 @@ Profil_Ortho_Import
 
 - **PhoToPlan/Asbuilt:** Menueeintrag "Profil-Ortho-Import starten (PhoToPlan/Asbuilt)". Import mit automatischer Georeferenzierung aus der PPB-Datei, optionalem Passpunkt-Import aus der PRK, CRS-Auswahl mit Merkfunktion (voreingestellt EPSG:31467 / GK Zone 3).
 - **RealityCapture:** Menueeintrag "RealityCapture-Orthobilder importieren". Worldfile und CRS (.rsortho) werden automatisch erkannt. Mit Punktquelle (CSV/Shapefile) folgt der Profil-Modus mit Anker-Ausrichtung, ohne Punktquelle der Flaechen-Modus (UTM-Koordinaten).
+- Raster-Layer aus TIFF-Dateien erhalten als Namen die ersten fünf Zeichen des Dateinamens (ohne Dateiendung); bei profilierten TIFFs gilt das auch für den erzeugten Profil-Raster.
 
 - **v2.8 (Plugin)** – RealityCapture-**Profil-Modus**: dritter Menüeintrag „RealityCapture-Profil importieren (Tachy)". Senkrechte RC-Orthobilder werden als echte Profile gelegt: X = laufende Meter (Stationierung ab 0), Y = absolute Höhe (mNHN). Die Tachy-CSV (Format `P_Nr,X,Y,Z`) wird automatisch in einen Punkt-Layer importiert, die Grundhöhe daraus abgeleitet (tiefster Punkt, im Dialog überschreibbar), und die Punktlage wird per Hauptachsen-Projektion auf die Profil-Achse projiziert (Häkchen zum Spiegeln). Das Profil entsteht als GDAL-VRT neben dem Original – keine Bildkopie, die RC-Worldfile bleibt unangetastet. Danach läuft das Koordinatenraster-Plugin wie gewohnt darüber.
 

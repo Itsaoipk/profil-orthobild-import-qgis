@@ -200,9 +200,13 @@ class RcOrthoImporter:
 
     @staticmethod
     def raster_laden(img_file, ziel_crs):
+        layer_name = os.path.basename(img_file)
+        if os.path.splitext(img_file)[1].lower() in (".tif", ".tiff"):
+            layer_name = os.path.splitext(layer_name)[0][:5]
+
         raster_layer = QgsRasterLayer(
             img_file,
-            os.path.basename(img_file)
+            layer_name
         )
         if not raster_layer.isValid():
             raise Exception(
