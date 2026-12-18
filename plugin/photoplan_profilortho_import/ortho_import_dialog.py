@@ -9,6 +9,7 @@ from qgis.PyQt.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
+    QInputDialog,
     QLabel,
     QMessageBox,
     QVBoxLayout
@@ -109,7 +110,20 @@ class OrthoImportDialog:
             )
 
             if csv_datei:
-                importer = RcProfilImporter(self.iface)
+                praefix, bestaetigt = QInputDialog.getText(
+                    self.iface.mainWindow(),
+                    "Layer-Präfix",
+                    "Präfix für Profilnägel, Aufmaß und Passpunkte:",
+                    text=os.path.splitext(
+                        os.path.basename(img_files[0])
+                    )[0]
+                )
+                if not bestaetigt:
+                    return
+                importer = RcProfilImporter(
+                    self.iface,
+                    layer_prefix=praefix.strip()
+                )
                 importer.ausfuehren(img_files, csv_datei)
             else:
                 importer = RcOrthoImporter(self.iface)
