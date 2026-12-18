@@ -372,9 +372,15 @@ class RcProfilImporter:
             "pp": nagel is None and "_PP_" in nr.upper()
         }
 
-    def __init__(self, iface=None):
+    def __init__(self, iface=None, layer_prefix=""):
         self.iface = iface
         self.dialog = None
+        self.layer_prefix = layer_prefix.strip()
+
+    def layer_name(self, name):
+        if self.layer_prefix:
+            return "{} {}".format(self.layer_prefix, name)
+        return name
 
     @staticmethod
     def plugin_version():
@@ -676,9 +682,11 @@ class RcProfilImporter:
                 "Fortsetzen im Fallback-Modus? Dann gelten ALLE Punkte "
                 "als Anker-Kandidaten: Du klickst im Anker-Fenster "
                 "beliebige 2-4 gut verteilte Punkte an und ordnest sie "
-                "im Orthobild zu. Nicht angeklickte Punkte landen wie "
-                "gewohnt im Layer 'Aufmass Profil'.\n\n"
-                "Mit 'Yes' fortfahren, mit 'No' abbrechen.",
+                "im Orthobild zu. Nicht angeklickte Punkte landen im "
+                "Layer '{}'.\n\n".format(
+                    self.layer_name(self.AUFMASS_LAYER_NAME)
+                )
+                + "Mit 'Yes' fortfahren, mit 'No' abbrechen.",
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No
             )
@@ -1381,7 +1389,10 @@ class RcProfilImporter:
                 ausdehnung = QgsRectangle(layer.extent())
             else:
                 ausdehnung.combineExtentWith(layer.extent())
-        for name in (self.PP_LAYER_NAME, self.AUFMASS_LAYER_NAME):
+        for name in (
+            self.layer_name(self.PP_LAYER_NAME),
+            self.layer_name(self.AUFMASS_LAYER_NAME)
+        ):
             for layer in QgsProject.instance().mapLayersByName(name):
                 if ausdehnung is None:
                     ausdehnung = QgsRectangle(layer.extent())
@@ -1457,8 +1468,9 @@ class RcProfilImporter:
 
     def profil_punkt_layer_erzeugen(self, profil_punkte, crs):
         for name in (
-            self.PP_LAYER_NAME, self.AUFMASS_LAYER_NAME,
-            self.NAGEL_LAYER_NAME
+            self.layer_name(self.PP_LAYER_NAME),
+            self.layer_name(self.AUFMASS_LAYER_NAME),
+            self.layer_name(self.NAGEL_LAYER_NAME)
         ):
             for alter_layer in QgsProject.instance().mapLayersByName(name):
                 QgsProject.instance().removeMapLayer(alter_layer.id())
@@ -1475,8 +1487,16 @@ class RcProfilImporter:
         ]
         erstellt = []
         for name, punkte, farbe in (
-            (self.AUFMASS_LAYER_NAME, aufmass, self.AUFMASS_FARBE),
-            (self.PP_LAYER_NAME, passpunkte, self.PP_FARBE)
+            (
+                self.layer_name(self.AUFMASS_LAYER_NAME),
+                aufmass,
+                self.AUFMASS_FARBE
+            ),
+            (
+                self.layer_name(self.PP_LAYER_NAME),
+                passpunkte,
+                self.PP_FARBE
+            )
         ):
             if not punkte:
                 continue
@@ -1523,7 +1543,7 @@ class RcProfilImporter:
         if naegel:
             layer = QgsVectorLayer(
                 "Point?crs=" + crs.authid(),
-                self.NAGEL_LAYER_NAME,
+                self.layer_name(self.NAGEL_LAYER_NAME),
                 "memory"
             )
             provider = layer.dataProvider()
@@ -1786,8 +1806,11 @@ class RcProfilImporter:
                 zustaende["vy"] * 100,
                 zustaende.get("fein_dreh", 0.0)
             )
-            + "Layer: 'Passpunkte' + 'Aufmass Profil' + 'Profilnaegel' "
-            "liegen ueber dem Orthobild.\n"
+            + "Layer: '{}' + '{}' + '{}' liegen ueber dem Orthobild.\n".format(
+                self.layer_name(self.PP_LAYER_NAME),
+                self.layer_name(self.AUFMASS_LAYER_NAME),
+                self.layer_name(self.NAGEL_LAYER_NAME)
+            )
             + speicher_hinweis
             + (z_hinweis + "\n" if z_hinweis else "")
             + (RcProfilImporter.namen_hinweis + "\n"

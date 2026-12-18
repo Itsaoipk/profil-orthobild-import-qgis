@@ -18,6 +18,8 @@
 
 Ergebnis: georeferenzierter Rasterlayer mit weißer Transparenz, Worldfile neben dem Bild, optional Passpunkte als Punktlayer, Projekt-CRS wird gesetzt.
 
+Beim RealityCapture-Profilimport kann ein Präfix für die Layer **Profilnägel**, **Aufmaß Profil** und **Passpunkte** eingegeben werden. Als Vorschlag wird der Name des ersten Orthobilds verwendet; so bleiben die Layer mehrerer Profile im selben Projekt unterscheidbar. Leere Eingabe behält die bisherigen Layernamen bei.
+
 ## Aktualisieren
 
 1. Neue ZIP herunterladen
