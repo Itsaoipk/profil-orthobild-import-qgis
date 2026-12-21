@@ -79,7 +79,8 @@ class OrthoImportDialog:
             "Profil_Ortho_Import",
             self.aktion_rc
         )
-        self.iface.addToolBarIcon(self.aktion_rc)
+        # nur EIN Toolbar-Icon (Haupt-Action) - sonst erscheint das Symbol doppelt
+
 
     def unload(self):
 
@@ -91,7 +92,8 @@ class OrthoImportDialog:
                     "Profil_Ortho_Import",
                     aktion
                 )
-                self.iface.removeToolBarIcon(aktion)
+            if self.aktion:
+                self.iface.removeToolBarIcon(self.aktion)
         self.aktion = None
         self.aktion_rc = None
 
