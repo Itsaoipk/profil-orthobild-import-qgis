@@ -55,12 +55,13 @@ class OrthoImportDialog:
         )
         icon = QIcon(icon_pfad) if os.path.exists(icon_pfad) else QIcon()
 
+        # EIN Button/Menueeintrag -> Auswahlfenster AutoCad/AsBuilt vs. RealityCapture
         self.aktion = QAction(
-            icon, "AutoCad/AsBuilt",
+            icon, "Profil-Ortho-Import",
             self.iface.mainWindow()
         )
 
-        self.aktion.triggered.connect(self.run)
+        self.aktion.triggered.connect(self.quelle_waehlen)
 
         self.iface.addPluginToMenu(
             "Profil_Ortho_Import",
@@ -68,34 +69,31 @@ class OrthoImportDialog:
         )
         self.iface.addToolBarIcon(self.aktion)
 
-        self.aktion_rc = QAction(
-            icon, "RealityCapture",
-            self.iface.mainWindow()
-        )
-
-        self.aktion_rc.triggered.connect(self.run_rc)
-
-        self.iface.addPluginToMenu(
-            "Profil_Ortho_Import",
-            self.aktion_rc
-        )
-        # nur EIN Toolbar-Icon (Haupt-Action) - sonst erscheint das Symbol doppelt
-
 
     def unload(self):
 
-        for aktion in (
-            self.aktion, self.aktion_rc
-        ):
-            if aktion:
-                self.iface.removePluginMenu(
-                    "Profil_Ortho_Import",
-                    aktion
-                )
-            if self.aktion:
-                self.iface.removeToolBarIcon(self.aktion)
+        if self.aktion:
+            self.iface.removePluginMenu(
+                "Profil_Ortho_Import",
+                self.aktion
+            )
+            self.iface.removeToolBarIcon(self.aktion)
         self.aktion = None
         self.aktion_rc = None
+
+    def quelle_waehlen(self):
+        """Auswahlfenster: AutoCad/AsBuilt oder RealityCapture? danach weiter."""
+        box = QMessageBox(self.iface.mainWindow())
+        box.setWindowTitle("Profil-Ortho-Import")
+        box.setText("Welche Quelle soll importiert werden?")
+        btn_asbuilt = box.addButton("AutoCad/AsBuilt", QMessageBox.AcceptRole)
+        btn_rc = box.addButton("RealityCapture", QMessageBox.AcceptRole)
+        box.addButton(QMessageBox.Cancel)
+        box.exec_()
+        if box.clickedButton() is btn_asbuilt:
+            self.run()
+        elif box.clickedButton() is btn_rc:
+            self.run_rc()
 
     def run_rc(self):
         try:
