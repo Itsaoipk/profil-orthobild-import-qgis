@@ -4,6 +4,7 @@ import re
 
 from qgis.PyQt.QtCore import QSettings, QVariant
 from qgis.PyQt.QtGui import QIcon
+from qgis.PyQt.QtWidgets import QToolBar
 from qgis.PyQt.QtWidgets import (
     QAction,
     QCheckBox,
@@ -67,7 +68,12 @@ class OrthoImportDialog:
             "Profil_Ortho_Import",
             self.aktion
         )
-        self.iface.addToolBarIcon(self.aktion)
+        # gemeinsame Profil-Workflow-Toolbar (alle Profil-Plugins in einer Reihe)
+        tb = self.iface.mainWindow().findChild(QToolBar, "ProfilWorkflowToolBar")
+        if tb is None:
+            tb = self.iface.mainWindow().addToolBar("Profil-Workflow")
+            tb.setObjectName("ProfilWorkflowToolBar")
+        tb.addAction(self.aktion)
 
 
     def unload(self):
@@ -77,7 +83,9 @@ class OrthoImportDialog:
                 "Profil_Ortho_Import",
                 self.aktion
             )
-            self.iface.removeToolBarIcon(self.aktion)
+            tb = self.iface.mainWindow().findChild(QToolBar, "ProfilWorkflowToolBar")
+            if tb is not None:
+                tb.removeAction(self.aktion)
         self.aktion = None
         self.aktion_rc = None
 
