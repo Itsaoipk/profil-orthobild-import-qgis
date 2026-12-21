@@ -3,6 +3,7 @@ import os
 import re
 
 from qgis.PyQt.QtCore import QSettings, QVariant
+from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import (
     QAction,
     QCheckBox,
@@ -49,8 +50,14 @@ class OrthoImportDialog:
 
     def initGui(self):
 
+        import os
+        icon_pfad = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "icon.svg"
+        )
+        icon = QIcon(icon_pfad) if os.path.exists(icon_pfad) else QIcon()
+
         self.aktion = QAction(
-            "AutoCad/AsBuilt",
+            icon, "AutoCad/AsBuilt",
             self.iface.mainWindow()
         )
 
@@ -60,9 +67,10 @@ class OrthoImportDialog:
             "Profil_Ortho_Import",
             self.aktion
         )
+        self.iface.addToolBarIcon(self.aktion)
 
         self.aktion_rc = QAction(
-            "RealityCapture",
+            icon, "RealityCapture",
             self.iface.mainWindow()
         )
 
@@ -72,6 +80,7 @@ class OrthoImportDialog:
             "Profil_Ortho_Import",
             self.aktion_rc
         )
+        self.iface.addToolBarIcon(self.aktion_rc)
 
     def unload(self):
 
@@ -83,6 +92,7 @@ class OrthoImportDialog:
                     "Profil_Ortho_Import",
                     aktion
                 )
+                self.iface.removeToolBarIcon(aktion)
         self.aktion = None
         self.aktion_rc = None
 
