@@ -10,6 +10,6 @@ tracker=https://github.com/Itsaoipk/asbuilt-orthobild-import-qgis/issues
 repoUrl=https://github.com/Itsaoipk/asbuilt-orthobild-import-qgis
 tags=raster,import,orthofoto,photoplan,as-built,vermessung,profil
 category=Raster
-icon=
+icon=icon.svg
 experimental=True
 deprecated=False
